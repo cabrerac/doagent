@@ -49,6 +49,19 @@ def _grid_bounds(observation: Dict[str, Any]) -> Tuple[int, int]:
     return (int(width), int(height))
 
 
+def _public_cells(observation: Dict[str, Any]) -> Dict[str, Any]:
+    """Return the cells this agent shares.
+
+    Args:
+        observation: The observation given to the agent.
+
+    Returns:
+        A message containing those cells.
+    """
+    cells = observation.get("cells") or []
+    return {"cells": list(cells)}
+
+
 def random_explore_policy(params: Dict[str, Any]):
     """Random walk with bias toward unknown neighbors."""
     seed = int(params.get("seed", 0))
@@ -76,7 +89,10 @@ def random_explore_policy(params: Dict[str, Any]):
             action = rng.choice(valid_actions)
         else:
             action = 0
-        return {"choice": {"status": "act", "action": action}}
+        return {
+            "choice": {"status": "act", "action": action},
+            "message": _public_cells(obs),
+        }
 
     return decide
 
@@ -94,7 +110,10 @@ def frontier_explore_policy(params: Dict[str, Any]):
         width, height = _grid_bounds(obs)
         known = _known_cells(shared_map)
         if width == 0 or height == 0:
-            return {"choice": {"status": "act", "action": 0}}
+            return {
+                "choice": {"status": "act", "action": 0},
+                "message": _public_cells(obs),
+            }
         unknown_cells = [
             (ux, uy)
             for ux in range(width)
@@ -102,7 +121,10 @@ def frontier_explore_policy(params: Dict[str, Any]):
             if (ux, uy) not in known
         ]
         if not unknown_cells:
-            return {"choice": {"status": "act", "action": 0}}
+            return {
+                "choice": {"status": "act", "action": 0},
+                "message": _public_cells(obs),
+            }
         nearest = min(
             unknown_cells,
             key=lambda cell: abs(cell[0] - x) + abs(cell[1] - y),
@@ -110,7 +132,10 @@ def frontier_explore_policy(params: Dict[str, Any]):
         action = _move_towards((x, y), nearest)
         if action == 0:
             action = rng.choice([1, 2, 3, 4])
-        return {"choice": {"status": "act", "action": action}}
+        return {
+            "choice": {"status": "act", "action": action},
+            "message": _public_cells(obs),
+        }
 
     return decide
 
@@ -134,7 +159,10 @@ def auction_frontier_policy(params: Dict[str, Any]):
             if (ux, uy) not in known
         ]
         if not unknown_cells:
-            return {"choice": {"status": "act", "action": 0, "bid": 0.0}}
+            return {
+                "choice": {"status": "act", "action": 0, "bid": 0.0},
+                "message": _public_cells(obs),
+            }
         nearest = min(
             unknown_cells,
             key=lambda cell: abs(cell[0] - x) + abs(cell[1] - y),
@@ -144,7 +172,10 @@ def auction_frontier_policy(params: Dict[str, Any]):
         if action == 0:
             action = rng.choice([1, 2, 3, 4])
         bid = 1.0 / (distance + 1.0)
-        return {"choice": {"status": "act", "action": action, "bid": bid}}
+        return {
+            "choice": {"status": "act", "action": action, "bid": bid},
+            "message": _public_cells(obs),
+        }
 
     return decide
 
@@ -154,9 +185,15 @@ def _build_gridworld_prompt(
     action_space: Dict[int, str],
     goal: str,
 ) -> str:
-    """Build a gridworld-specific user prompt for the LLM.
+    """Build the user prompt for one gridworld decision.
 
-    ``inputs`` is the full request inputs dict, typically containing ``observation`` (from env) and ``shared_map`` (aggregated from records).
+    Args:
+        inputs: Request inputs, including the observation and the shared map.
+        action_space: Action numbers and their names.
+        goal: Goal text for the agent.
+
+    Returns:
+        The prompt text.
     """
     observation = inputs.get("observation", inputs)
     shared_map = inputs.get("shared_map", {})
@@ -265,4 +302,12 @@ def llm_explore_policy(params: Dict[str, Any]):
     }
     if "action_space" not in params:
         merged_params["action_space"] = _GRIDWORLD_ACTION_SPACE
-    return llm_decide_factory(merged_params)
+    inner = llm_decide_factory(merged_params)
+
+    def decide(request: Dict[str, Any]) -> Dict[str, Any]:
+        response = dict(inner(request))
+        observation = request.get("inputs", {}).get("observation", {})
+        response["message"] = _public_cells(observation)
+        return response
+
+    return decide

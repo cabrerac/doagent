@@ -84,6 +84,15 @@ class TestGridWorldValidation(unittest.TestCase):
         if summary["discovery_round"] is not None:
             self.assertGreaterEqual(summary["discovery_round"], 0)
             self.assertLessEqual(summary["discovery_round"], 3)
+        messages = session.inspect("message")
+        self.assertEqual(len(messages), 6)
+        seen_by_0 = {record.actor for record in session.visible_records("agent_0", kind="message")}
+        seen_by_1 = {record.actor for record in session.visible_records("agent_1", kind="message")}
+        self.assertEqual(seen_by_0, {"agent_0", "agent_1"})
+        self.assertEqual(seen_by_1, {"agent_0", "agent_1"})
+        own_decisions = {record.actor for record in session.visible_records("agent_0", kind="agent_update")}
+        self.assertEqual(own_decisions, {"agent_0"})
+        session.close()
 
     def test_validation_with_file_adapter(self):
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -107,6 +116,32 @@ class TestGridWorldValidation(unittest.TestCase):
             self.assertEqual(len(outcomes), 2)
             session.close()
             self.assertGreater(output_bytes_from_path(temp_dir), 0)
+
+    def test_shared_cells_follow_peer_visibility(self):
+        config = _session_config("memory")
+        config["topology"] = {
+            "mode": "peer_to_peer",
+            "visibility": {"agent_0": ["agent_1"], "agent_1": []},
+        }
+        session = Session.from_config(config)
+        run_with_session(session, self._make_env(), _agent_configs(), 2, 11)
+        seen = {record.actor for record in session.visible_records("agent_0", kind="message")}
+        hidden = {record.actor for record in session.visible_records("agent_1", kind="message")}
+        self.assertIn("agent_1", seen)
+        self.assertNotIn("agent_0", hidden)
+        session.close()
+
+    def test_a_federated_leaf_reads_the_hub_summary(self):
+        config = _session_config("memory")
+        config["topology"] = {"mode": "federated"}
+        config["hub_id"] = "hub"
+        session = Session.from_config(config)
+        run_with_session(session, self._make_env(), _agent_configs(), 2, 11)
+        leaf_updates = session.visible_records("agent_0", kind="agent_update")
+        self.assertIn("hub", {record.actor for record in leaf_updates})
+        leaf_messages = session.visible_records("agent_0", kind="message")
+        self.assertNotIn("agent_1", {record.actor for record in leaf_messages})
+        session.close()
 
 
 if __name__ == "__main__":

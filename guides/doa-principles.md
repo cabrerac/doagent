@@ -37,7 +37,7 @@ session = Session.from_config(config)
 
 ## 2. Decentralisation
 
-Agents are autonomous and communicate with others based on their topology, which controls who sees which records: everyone sees everything (centralised), or each agent sees only listed peers (peer-to-peer), or a hub aggregates (federated).
+Agents are autonomous and communicate with others based on their topology, which controls which authors an agent may read: every author (centralised), listed peers (peer-to-peer), or the hub (federated). A decision stays with the agent who made it. A message with no recipient list is limited only by that topology.
 
 In peer-to-peer, `visibility` in config is the graph for agents **named there**. Join/leave
 update it. An agent **not** in that file is linked both ways to everyone currently in.
@@ -46,7 +46,7 @@ Pass `topology.on_membership_change` to use a different rule.
 **Snippet — centralised vs peer-to-peer**
 
 ```python
-# All agents see all agent_update records
+# Every author is readable. Decisions stay private. Messages do not.
 config = {
     "shared_data": {"type": "memory"},
     "run_config": {"logging_level": 1},
@@ -54,7 +54,7 @@ config = {
     "policies": {...},
 }
 
-# agent_0 only sees records from agent_1 and agent_2
+# agent_0 sees messages from agent_1 and agent_2, not their decisions
 config = {
     "shared_data": {"type": "memory"},
     "topology": {
@@ -119,7 +119,7 @@ Recording of each `decide()` is automatic (the protocol writes `agent_update` fr
 # What this agent may use to decide (same visibility as visible_records)
 shared_map = session.decision_context(
     aid,
-    kinds="agent_update",          # one kind, or a list of kinds; omit for every kind
+    kinds=["message", "agent_update"],  # messages plus a hub summary
     last_n=20,                     # optional: keep only the last N after the kind filter
     summarise=build_shared_map,    # optional: your function(records) -> any value
 )

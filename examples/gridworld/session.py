@@ -50,15 +50,28 @@ def parse_agent_configs(config: Dict[str, Any]) -> List[Dict[str, Any]]:
 
 
 def build_shared_map(records: List[Any]) -> Dict[str, Any]:
-    """Interpret agent_update records into a merged map of discovered cells."""
+    """Merge discovered cells from messages and hub summaries.
+
+    Args:
+        records: Message records and hub summaries this agent may read.
+
+    Returns:
+        A map of the cells those records state.
+    """
     cells: Dict[Tuple[int, int], str] = {}
     for record in records:
-        local_knowledge = record.payload.get("local_knowledge", {})
-        observation = local_knowledge.get("observation", {})
+        payload = getattr(record, "payload", {}) or {}
+        local_knowledge = payload.get("local_knowledge") or {}
+        if not isinstance(local_knowledge, dict):
+            local_knowledge = {}
+        observation = local_knowledge.get("observation") or {}
+        if not isinstance(observation, dict):
+            observation = {}
         cell_list = (
-            observation.get("cells", [])
-            or local_knowledge.get("cells", [])
-            or record.payload.get("cells", [])
+            payload.get("cells")
+            or observation.get("cells")
+            or local_knowledge.get("cells")
+            or []
         )
         for cell in cell_list:
             x, y = cell.get("x"), cell.get("y")
@@ -164,7 +177,7 @@ def run_with_session(
         for aid in active_ids:
             observation = observations.get(aid, {})
             shared_map = session.decision_context(
-                aid, kinds="agent_update", summarise=build_shared_map,
+                aid, kinds=["message", "agent_update"], summarise=build_shared_map,
             )
             result = agents[aid].decide(observation, round_id, inputs={
                 "observation": observation,
@@ -175,7 +188,7 @@ def run_with_session(
 
         if session.topology_mode == "federated":
             hub_summary = session.decision_context(
-                hub_id, kinds="agent_update", summarise=build_shared_map,
+                hub_id, kinds=["message", "agent_update"], summarise=build_shared_map,
             )
             session.record_update(hub_id, hub_summary, payload_type="map_summary")
 

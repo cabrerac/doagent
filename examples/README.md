@@ -32,12 +32,12 @@ When the session uses file as the shared data model, output lives under `output/
 
 In your config, set `scenario.topology` (or the top-level `topology` key, depending on how the example reads it):
 
-- **Centralised** — every agent sees all records.
+- **Centralised** — every agent may read every author. A decision stays with the agent who made it. A message with no recipient list is limited only by who may read that author.
   ```yaml
   topology:
     mode: "centralised"
   ```
-- **Peer-to-peer** — each agent sees only records from listed peers.
+- **Peer-to-peer** — each agent sees messages from itself and from listed peers. A decision stays with the agent who made it.
   ```yaml
   topology:
     mode: "peer_to_peer"
@@ -46,7 +46,7 @@ In your config, set `scenario.topology` (or the top-level `topology` key, depend
       agent_1: ["agent_0"]
       agent_2: ["agent_0"]
   ```
-  - **Federated** — a hub aggregates and redistributes; set `hub_id` in session config. In the run loop, the hub typically calls `session.decision_context(hub_id, kinds="agent_update", summarise=build_shared_map)`, then `session.record_update(hub_id, summary, payload_type="...")`.
+  - **Federated** — a hub aggregates and redistributes. Set `hub_id` in the session config. The hub reads messages, then calls `session.record_update` so leaves can read the summary.
   ```yaml
   topology:
     mode: "federated"
@@ -72,7 +72,7 @@ In `run_config`, set `logging_level` to 0, 1, or 2 to control how much is record
 
 When your scenario has agents that join or leave (e.g. gridworld energy model), set `participation: True` in the session config so the session gets a **participation registry** (`session.participation_registry`). In the run loop, call `session.register_participant(agent_id, capabilities=[...])` when an agent joins and `session.deregister_participant(agent_id)` when they leave. Those calls also append `participation` records. Use `session.visible_participants(agent_id)` for who is in **from that agent’s topology view** (not the global acting set). Gridworld demo does this when `scenario.participation.energy_model` is true in the YAML.
 
-Agents read shared map cells with `session.decision_context(aid, kinds="agent_update", summarise=build_shared_map)` (see `examples/gridworld/session.py`).
+Agents read shared map cells from messages with `session.decision_context(aid, kinds=["message", "agent_update"], summarise=build_shared_map)` (see `examples/gridworld/session.py`). The hub summary is the agent update in that list.
 
 ### Optional topology hooks (Python config only)
 
