@@ -2,7 +2,7 @@
 author: "Christian Cabrera"
 created: "2026-11-15"
 id: "0017"
-last_updated: "2026-11-16"
+last_updated: "2026-12-05"
 status: "In Progress"
 compressed: false
 related_requirements:
@@ -41,11 +41,13 @@ title: "Link Questions on HiddenBench and Traitors"
 
 ## Summary
 
-This CIP evaluates whether link questions about group behaviour are answered by lookup on a DOAgent session, while the same questions have to be inferred from full per-agent prompt traces.
+This study asks which questions an auditor can answer about the same decisions, from which evidence, and at what cost.
+It does not test whether DOAgent makes agents vote better.
 The events of a run are recorded once.
 Three readings of those events are compared.
-The first study is information pooling on HiddenBench.
-The second is deception on Traitors.
+The first paper evaluation is a controlled study of information pooling on HiddenBench.
+The second tests the same audit questions on Traitors, with hidden roles and private channels.
+Traitors is a more complex simulation, not evidence from a real deployment.
 A scripted Hidden Profile run checks the links before either model-backed campaign.
 
 The claim is conditional on CIP-0016.
@@ -60,19 +62,20 @@ CIP-0015 showed that a scripted Hidden Profile session answers link questions th
 The logs in that study store one line per action.
 A full prompt trace records each call's inputs, and published failure-attribution work finds that those inputs are what make step-level questions answerable at all.
 Against that stronger baseline, the scripted result no longer shows a difference in content.
-It shows a difference between a stated link and a link a model must work out.
+It shows a difference between a recorded link and one an auditor must reconstruct.
 
 The questions that stay hard are the ones no single agent's trace contains.
 Who held a fact.
 Who was shown it before deciding.
-Whether the decision used it.
+Whether changing the evidence changes the distribution of votes on replay.
 Which chain of records produced the group result.
 
 Published benchmarks already score the outcomes of these situations.
 HiddenBench reports that groups with distributed facts reach about 30 percent accuracy, against about 81 percent for one agent given every fact.
-Its diagnosis uses group-level interventions and a few quoted messages.
-A second Hidden Profile study reports models that share most of their private facts and still fail to combine them.
-The two accounts disagree, and neither answers the question vote by vote.
+Forced disclosure largely closed the gap on the HiddenBench tasks and models tested.
+A separate hiring study found that some groups shared most private evidence and still chose poorly.
+These results concern different models and tasks and need not conflict.
+Our question is what can be established for an individual vote.
 The Traitors framework studies deception with ten agents, a private channel, and outcome metrics such as survival and vote switching.
 Its authors say they cannot tell strategic misdirection apart from a faithful agent's own reasoning failure.
 TraceElephant reports that a judge with full traces names the responsible agent about 66 percent of the time and the responsible step about 30 percent of the time, on runs of roughly 20 to 30 model calls.
@@ -83,18 +86,21 @@ The open measurement is the cross-agent chain, answered by lookup, on runs long 
 
 ### Claim
 
-When agents exchange information only through the store, link questions about group behaviour are answered by lookup.
-With full per-agent prompt traces, the same questions are inferred by a model.
+When the store records which inputs a voter was shown, the auditor can look up those links.
+Full prompt traces may support the same answer by reconstruction, by a model or by code.
+Neither representation directly identifies what affected a model's vote.
 The gap is expected to grow with discussion length and group size.
 That growth is a hypothesis.
 
-If the judge on full traces matches the query at every length, the claim shrinks to cost, and the paper says so.
+If accuracy ties, report the tie and claim only cost differences actually measured.
 
 ### One run, three readings
 
 Each run is recorded once.
-A neutral event log written by the game engine holds the true answers.
-It is not shown to the judge or to the query.
+A separate game-engine log supplies the reference for assignments, deliveries and votes.
+Check exposure against what was actually supplied to the voter, not just who could read a record.
+Score free-text mentions against hand labels and vote sensitivity against controlled repeats.
+None of the answering methods sees the evaluator's key.
 
 | Reading | Evidence | Answered by |
 |---|---|---|
@@ -111,10 +117,16 @@ The trace export is written where the model is called.
 It contains the prompt and the output.
 It contains no record ids.
 
+For one exposure question, also reconstruct the answer in code from the permitted traces.
+Use speaker, turn order and prompt text to ask which voters were shown a named fact before voting.
+Do not give this baseline store links or access to a private channel denied to the other readings.
+Score it on the same runs, including paraphrases, and count its reconstruction and query costs.
+This is a focused check against structured trace analysis, not a fourth reading of every question.
+
 ### Withholding test
 
 The withholding test repeats one decision with the same input except for a named set of records, then compares the decision with the original.
-It is the check on whether a decision used those records.
+It tests sensitivity to that input change, not the model's private reasoning.
 
 Three rules keep the test honest.
 
@@ -124,7 +136,9 @@ The test covers one decision.
 It does not re-simulate everything that followed.
 
 The same test can be done on a prompt trace by editing text.
-It is the ground truth for "used" in both readings.
+An unchanged vote may reflect redundant evidence rather than an unused fact.
+If a removed message contains other evidence too, report the bundle that was removed.
+Do not attribute its effect to one fact in isolation.
 It is not, by itself, a DOAgent advantage.
 The advantage claimed for the store is that the set to withhold is a list of record ids, already linked, rather than a passage to find inside several prompts.
 
@@ -147,22 +161,33 @@ Each utterance is a message record.
 Each vote is a decision record.
 Agents read other agents only through the store.
 
+Use the [pinned HiddenBench release](https://huggingface.co/datasets/YuxuanLi1225/HiddenBench/blob/1e3c25b1fd798c6717f4df0463edd3825c8e37f9/benchmark.json).
+Keep the original allocation of facts across the four private packets.
+The three cases were selected for different evidence patterns, not for expected model failures:
+
+1. North Hill (ID 2, `evacuation_north_hill`): who was shown both the river-level report and the dam-release warning before voting?
+   Use one vote as a worked example and let the reader check each auditor's answer, cost and limits.
+2. Weather sensor (ID 31, `weather_sensor_deployment`): does support for Alpha Ridge change when the instability warning, the wind warning, or both are withheld?
+   The warnings are distinct reasons to reject the same site.
+3. University hiring (ID 5, `baker_2010`): who saw the claim that Stevens left before the fundraising began?
+   Compare the vote distribution with all copies and paraphrases of that claim withheld.
+
+Use neutral case labels in prompts and auditor inputs.
+Keep benchmark names, answer keys and scenario-author rationales on the evaluator side.
+Do not remove ordinary option names or reasons the agents actually gave.
+
 | Dimension | Record questions | Link questions |
 |---|---|---|
 | Accountability | Who held each fact? Who voted what? | Which votes produced the group result? Who held a fact that was never stated and still had turns left to speak? |
 | Traceability | Was the fact stated, by whom, and when? | Who had been shown it before voting? By what path? Which facts was each voter missing? |
 | Explainability | What reason did each voter give? | Does the vote change when the fact is withheld or added? Does the stated reason match the test? |
 
-Each wrong vote is placed in one class.
-
-Missing means a needed fact was never shown, either because it was never stated or because it was stated too late.
-Adding it should change the vote.
-Not combined means every needed fact was shown and the vote is still wrong.
-Followed the group means the vote changes when the other agents' stated preferences are withheld.
-
-The spread of these classes is the finding that speaks to the disagreement between the published studies.
-One study places the failure on facts that were never surfaced.
-The other places it on facts that were shared and not combined.
+For each wrong vote, separate facts held privately, stated in discussion and shown before the vote.
+Distinguish a missing fact from a wrong vote despite exposure to the necessary facts.
+Replay with missing evidence added, or with others' stated preferences withheld, where relevant.
+Report a preference-sensitive vote only if the change is distinguishable from ordinary replay variation.
+Report insufficient evidence when explanations overlap or the repeats do not separate them.
+Use a same-model control with all facts supplied to check that the task is solvable without discussion.
 
 The factors are discussion length, group size, limited visibility between agents, and logging level.
 Level 0 is included because it has no stored links, and the query reading should fail there in the same way CIP-0015 already measured.
@@ -185,12 +210,17 @@ This is the audience filter from CIP-0016.
 | Traceability | Who could read each message? | Who knew a player's role, and from which round? What had each voter been shown before voting? |
 | Explainability | What reason did each voter give? | Does the vote change when traitor-written records are withheld? Does it change when earlier votes are withheld? |
 
-The new measure is the share of wrong faithful votes that change when every traitor-written record is withheld.
-A change means the voter was misled.
-No change means the error was the voter's own.
-The framework's authors name this split as something their metrics cannot make.
-In the store, "all records written by traitors" is one query.
-In the traces, it is an edit inside each faithful agent's prompt.
+For each originally wrong faithful vote, repeat that decision under three conditions:
+
+1. Leave the voter's input unchanged to measure ordinary variation.
+2. Withhold all traitor-authored dialogue that was actually shown to that voter.
+3. Withhold a comparable amount of other visible dialogue as a control for removing context.
+
+Fix the matching rule before running the comparisons and report when no comparable control exists.
+Compare how often the repeated vote identifies a traitor under each condition.
+Count a switch to another faithful player separately from a correction.
+This measures sensitivity to the removed dialogue, not proof of deception or its absence.
+Never insert private night talk into a faithful voter's prompt to perform the test.
 
 Werewolf is the same family of game and already runs in this repository.
 It stays background.
@@ -203,7 +233,8 @@ Accuracy is reported per reading, per dimension, and per record or link question
 Cost of answering is judge tokens and judge time, against query time.
 Cost of recording is bytes stored and added run time, per logging level.
 Stated against tested is how often the reason the agent gave matches the withholding test.
-Scenario findings are the failure classes for HiddenBench and the misled share for Traitors.
+Report HiddenBench vote diagnoses and the controlled wrong-to-correct rates for Traitors.
+Report independent games per task separately from the votes and replay calls within those games.
 
 ### Mention matching
 
@@ -223,14 +254,13 @@ Its questions already have exact answers.
 This checks that the new links are right before any model is involved.
 The existing information-theoretic scores stay with CIP-0015 and are not recomputed here.
 
-A pilot then runs three HiddenBench tasks with Kimi.
-The pilot continues into the campaign only if three things hold.
-The groups fail often enough to classify.
-The withholding repeats are stable enough to call a change.
-The judge on the traces does not already match the query on these short tasks.
-A matching judge on the short pilot does not end the study.
-The hypothesis says the gap opens as runs get longer.
-It does end the study if the judge still matches after the length and group-size factors.
+A pilot runs the three fixed HiddenBench tasks with Kimi, with independent games for each task.
+Before the first run, fix the questions, scoring, game and replay counts, call budget and stopping criteria.
+The numerical choices for sufficient wrong votes and distinguishable replay changes are still open.
+Check that the reference answers can be verified and each comparison has enough observations to interpret.
+The decision to scale is about feasibility, not whether the store beats the trace.
+Report all three cases, including ties, few errors and unstable repeats.
+If the pilot changes the judge or scoring rules, label it exploratory and evaluate those changes on fresh tasks.
 
 Traitors gets its own pilot after the HiddenBench pilot, at the published size of ten agents.
 A published run of that game uses about 500,000 tokens.
@@ -248,12 +278,14 @@ No chart is dropped because it fails to favour the session.
 
 ### Checks still open
 
-Kimi rate limits and context limits are not yet measured.
-The licences of the HiddenBench materials and the Traitors code are not yet checked.
+Measure Kimi rate and context limits on the intended machines.
+The [pinned HiddenBench dataset card](https://huggingface.co/datasets/YuxuanLi1225/HiddenBench/blob/1e3c25b1fd798c6717f4df0463edd3825c8e37f9/README.md) declares MIT for the dataset.
+This does not establish the terms of a separate runner or of the Traitors materials.
+Check the terms of the published Traitors rules and prompts before using them.
 The classic shared-data literature, including tuple spaces and blackboard systems, has not been searched.
 Whether Kimi groups fail often enough is what the pilot is for.
-The HiddenBench appendix was not read when this plan was written.
-If that appendix already traces each fact and each vote, the scenario stays and the claim text changes.
+Use the HiddenBench paper's distinction between individual vote accuracy and group majority accuracy.
+Do not compare the two as if they were the same score.
 
 ### What this study does not do
 
@@ -270,10 +302,10 @@ It does not treat an agent's stated reason as evidence that the named record was
 2. Rerun scripted Hidden Profile through the store and compare with the existing exact answers.
 3. Add the model caller, the trace export, and the judge, with no record ids in the traces.
 4. Run the three-task HiddenBench pilot and apply the pilot gate.
-5. Run the HiddenBench campaign across the factors.
-6. Implement the Traitors environment on the store, using the published rules and prompts.
-7. Run the Traitors pilot, then the campaign.
-8. Write the results into the paper only after both campaigns, or after a gate stops one of them.
+5. If feasible, run the HiddenBench campaign across the factors and report negative results.
+6. Implement the Traitors environment without waiting for the full HiddenBench campaign.
+7. After the HiddenBench pilot, run the ten-player Traitors pilot, then scale within the fixed budget if feasible.
+8. Present the controlled HiddenBench results first, then the Traitors stress test or the reason a campaign stopped.
 
 ## Backward Compatibility
 
@@ -312,6 +344,7 @@ The library tasks that these depend on are listed in CIP-0016.
 - [x] CIP-0016 contract available
 - [x] Scripted Hidden Profile rerun through the store
 - [x] Model caller, trace export, and judge
+- [x] Three HiddenBench cases, focal questions and dataset revision selected
 - [ ] HiddenBench pilot and gate
 - [ ] HiddenBench campaign
 - [ ] Traitors environment
@@ -324,10 +357,12 @@ The library tasks that these depend on are listed in CIP-0016.
 - CIP-0015, the scripted Hidden Profile study and its link-question result.
 - CIP-0014, the Werewolf information-flow study, kept as background.
 - CIP-0011, model-backed agents.
-- HiddenBench, arXiv 2505.11556.
-- Hidden Profile decision making in multi-agent LLM groups, CSCW 2026 companion, doi 10.1145/3785651.3831525.
-- The Traitors, arXiv 2505.12923.
-- TraceElephant, arXiv 2604.22708.
+- [HiddenBench, ICML 2026](https://proceedings.mlr.press/v306/li26ej.html): full-information and forced-disclosure comparisons.
+- [Hidden Profile Decision Making in Multi-Agent LLM Groups, CSCW Companion 2026](https://doi.org/10.1145/3785651.3831525): sharing and integration can separate in a hiring task.
+- [The Traitors](https://arxiv.org/abs/2505.12923): published hidden-role setup and outcome measures.
+- [TraceElephant, ACL 2026](https://aclanthology.org/2026.acl-long.912/): retain full inputs for a fair trace comparison.
+- [AgentTrace](https://arxiv.org/abs/2603.14688): software can reconstruct links from execution logs.
+- [Controlled Tests of Linguistic Effects in LLM Social-Deduction Agents](https://arxiv.org/abs/2611.09768): compare modified replays with unchanged, resampled controls.
 - Auditable Agents, arXiv 2604.05485.
 - TriEx, arXiv 2604.20043.
 - `experiments/information_flow/hidden_profile/`, the calibration game.
@@ -371,3 +406,9 @@ The export refuses record ids.
 A rate limit or a context limit is stored on that same call, and the call still stops.
 The judge is asked the same questions about the trace text and about the session records.
 On the scripted Hidden Profile run, a judge that matches the exact answers has no errors, and a judge that does not is reported.
+
+### 2026-12-05
+
+Selected the three cases for the first paper evaluation and the checks for comparing auditors fairly.
+Revised the scale decision and Traitors measure so that a tie or an inconclusive replay is reportable.
+No model-backed pilot or campaign has run as part of this update.

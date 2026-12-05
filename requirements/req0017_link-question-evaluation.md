@@ -4,7 +4,7 @@ title: "Link Questions about Group Behaviour"
 status: "In Progress"
 priority: "High"
 created: "2026-11-15"
-last_updated: "2026-11-16"
+last_updated: "2026-12-05"
 related_tenets:
 - "interpretability-and-traceability"
 - "provenance-and-accountability"
@@ -37,6 +37,7 @@ One way is the session records, answered by the same judge.
 One way is the session records, answered by query.
 The events stay identical.
 Only the evidence and the answering method change.
+All auditors have equivalent permissions and are scored against references they cannot see.
 
 The questions cover three dimensions.
 Accountability asks who held information and who produced an outcome.
@@ -67,10 +68,13 @@ The provenance tenet requires them to be traceable to the records that were actu
 - [ ] One run can be read as per-agent full prompt traces and as session records, and both readings describe the same events.
 - [ ] Record questions and link questions are stated for accountability, traceability, and explainability.
 - [ ] The same questions are answered by a judge on the traces, by that judge on the records, and by query on the records.
+- [ ] For exposure before a vote, the comparison includes what software can recover from full traces without store links.
 - [ ] Accuracy, cost of answering, and cost of recording are reported separately for each reading.
 - [x] A repeated decision with named records withheld or added is available as a check on stated reasons.
-- [ ] The information-pooling setting has a known correct decision and classifies each wrong vote.
-- [ ] The deception setting has hidden roles, a private channel, and a reported share of wrong votes that change when records from the deceiving agents are withheld.
+- [ ] The information-pooling setting distinguishes evidence held, stated and shown before each vote.
+- [ ] Diagnoses of wrong votes allow insufficient evidence and use a known correct decision as reference.
+- [ ] The hidden-role setting protects private dialogue from players outside its audience.
+- [ ] It reports how often a wrong vote becomes correct after visible traitor dialogue is withheld, relative to controls.
 - [x] A scripted run with exact answers checks the links before any model-backed campaign.
 - [ ] Ties and cases where the query does not beat the judge are reported as such.
 
@@ -90,8 +94,8 @@ Whether a free-text message states a known fact is not a pure lookup.
 That check is part of the query reading and must be scored against a hand-checked sample.
 
 Repeating a decision also works on a prompt trace by editing text.
-The repeat is the ground truth for whether a record was used.
-It is not, by itself, a difference between the two forms of evidence.
+The comparison tests sensitivity to an input change against variation on unchanged input.
+Exposure is not proof of use, and switching between two wrong targets is not a correction.
 
 ## References
 
@@ -126,3 +130,9 @@ The scripted Hidden Profile run checks the links, and a decision can be repeated
 The judge can be asked the same questions from traces and from records.
 The model-backed campaigns are still open.
 Status stays In Progress.
+
+### 2026-12-05
+
+Clarified the audit comparison and the limits of claims about vote changes.
+The controlled information-pooling evaluation comes first and the hidden-role stress test second.
+Neither establishes performance in a real deployment.
