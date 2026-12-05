@@ -68,6 +68,8 @@ def create_llm_client(
     api_key: Optional[str] = None,
     provider: str = "openai",
     timeout: float = 60.0,
+    max_retries: Optional[int] = None,
+    reported_usage_only: bool = False,
 ) -> LLMClient:
     """Create a provider client returning text, model identity, and token usage.
 
@@ -83,6 +85,11 @@ def create_llm_client(
             openai for the university proxy, or gemini.
         timeout:
             Request timeout in seconds.
+        max_retries:
+            Optional retry limit for the OpenAI-compatible client.
+            Leave unset to keep the provider default.
+        reported_usage_only:
+            Omit missing token counts from OpenAI-compatible replies instead of using zero.
 
     Returns:
         A callable that takes model, messages, and temperature.
@@ -103,6 +110,7 @@ def create_llm_client(
             api_key=key,
             base_url=PROXY_BASE_URL,
             timeout=timeout,
+            **({"max_retries": max_retries} if max_retries is not None else {}),
         )
 
         def _openai_call(
@@ -116,23 +124,16 @@ def create_llm_client(
                 messages=messages,
                 temperature=temperature,
             )
-            usage = response.usage
+            usage = getattr(response, "usage", None)
+            fields = (("input_tokens", "prompt_tokens"), ("output_tokens", "completion_tokens"),
+                      ("total_tokens", "total_tokens"))
             return LLMResponse(
                 text=response.choices[0].message.content or "",
                 provider="openai",
                 requested_model=model,
                 response_model=getattr(response, "model", model),
-                usage={
-                    "input_tokens": int(
-                        getattr(usage, "prompt_tokens", 0) or 0
-                    ),
-                    "output_tokens": int(
-                        getattr(usage, "completion_tokens", 0) or 0
-                    ),
-                    "total_tokens": int(
-                        getattr(usage, "total_tokens", 0) or 0
-                    ),
-                },
+                usage={key: int(getattr(usage, attr, None) or 0) for key, attr in fields
+                       if not reported_usage_only or getattr(usage, attr, None) is not None},
             )
 
         return _openai_call

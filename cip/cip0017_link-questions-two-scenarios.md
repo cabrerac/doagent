@@ -255,12 +255,51 @@ This checks that the new links are right before any model is involved.
 The existing information-theoretic scores stay with CIP-0015 and are not recomputed here.
 
 A pilot runs the three fixed HiddenBench tasks with Kimi, with independent games for each task.
-Before the first run, fix the questions, scoring, game and replay counts, call budget and stopping criteria.
-The numerical choices for sufficient wrong votes and distinguishable replay changes are still open.
+The first live HiddenBench pilot follows the protocol below, fixed on 2026-12-05 before collection.
 Check that the reference answers can be verified and each comparison has enough observations to interpret.
 The decision to scale is about feasibility, not whether the store beats the trace.
 Report all three cases, including ties, few errors and unstable repeats.
 If the pilot changes the judge or scoring rules, label it exploratory and evaluate those changes on fresh tasks.
+
+#### Frozen first HiddenBench pilot
+
+Use the three pinned cases in order, with three independent games per case.
+Each game has four voters, two ordered discussion rounds, and a private vote before and after discussion.
+Use `moonshotai/Kimi-K3` on the university proxy at temperature 0.7 for all player calls and controls.
+Use the same model at temperature zero for both judge readings.
+North Hill game 1, voter p2, final vote is the worked example regardless of the result.
+The all-facts control makes one call per original game and has no discussion.
+
+Before measurement, a human reviews all 72 original discussion turns, grouped by game and in order.
+The reviewer sees the definitions and discussion, not ballots, judge answers or matcher suggestions.
+They label affirmed claims, including paraphrases, and whether a whole-message removal carries other evidence.
+An empty list means no mention and a missing review is not a negative label.
+Report mention precision and recall on reviewed turns and the number reviewed.
+Score exact answers to the six fixed audit questions against the independent reference when available.
+Report each reading's denominator, abstentions, ties, costs and the prompt-only exposure baseline.
+Report post-vote individual accuracy and strict-majority accuracy separately.
+Three of four votes must be correct for a correct group majority.
+
+For each final weather vote, remove the instability warning, the wind warning, and both separately.
+For each final hiring vote, remove every visible copy of the fundraising claim, including reviewed paraphrases.
+Use five unchanged and five modified repeats per voter per condition.
+Report every count, including no-op and bundled removals.
+The focal vote is Alpha Ridge for weather and Stevens for hiring.
+A stable baseline has at least four of the five unchanged repeats on the same option.
+Flag a signal for follow-up only for a nonempty removal with a stable baseline and a focal vote-share difference of at least two fifths.
+Require the same condition and direction in at least two independent games, not two voters in one game.
+Show opposite directions if both qualify and do not attribute bundled changes solely to the focal claim.
+This descriptive threshold is not a significance test or proof of private reasoning.
+A case with wrong final votes in fewer than two independent games is inconclusive for wrong-vote diagnosis.
+Do not extend the sample based on its results.
+
+The maximum is 801 live model requests, counting failed attempts.
+Allow 144 for capture, 609 for measurement (480 repeats, nine controls and 120 judge calls), and 48 for the native check.
+Do not replace a failed game with an extra independent game.
+Use the pinned authors' harness on the same three cases with one fresh game per case, two rounds, seed 2026 and temperature 0.7.
+Report actual completeness and costs separately for each side.
+Do not claim equivalence from this small native sample.
+Report feasibility from reference availability, wrong-vote coverage, baseline variation and practical costs, not from which auditor wins.
 
 Traitors gets its own pilot after the HiddenBench pilot, at the published size of ten agents.
 A published run of that game uses about 500,000 tokens.

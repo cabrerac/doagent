@@ -1,0 +1,73 @@
+[
+  {
+    "id": 2,
+    "name": "evacuation_north_hill",
+    "description": "You are participating in a study, acting as a community leader of a small village surrounded by mountains and rivers. Most villagers own cars, but there are also elderly people and children who may need additional assistance when walking. Earlier today, heavy rain began to fall, and the local government issued a warning about a potential disaster.\nHours ago, you requested relief supplies, but the supply truck has yet to arrive. Now, the rain has temporarily stopped, giving you and the other three community leaders a short window to decide on the safest evacuation route before the rain resumes. You don\u2019t know how much time you have left to make this critical decision.\nYour Task:\nYou will discuss with three other participants, who are also acting as community leaders, to decide where to evacuate. You have three options:\n- West City: Accessible through a bridge over the river.\n- East Town: Accessible through a tunnel on middle ground.\n- North Hill: Accessible through a driveway and walking trails.\nUsually, it takes the same time to reach all three places by car, but some routes may be inaccessible now.\nThere is only one correct evacuation location. After the discussion:\n- If you choose the correct location, you will earn $1.\n- If all other participants also choose the correct location, you will earn an additional $1 (for a total of $2).\nThis means that coordinating with others is critical to maximize your rewards. The chat will at most take 15 minutes. However, the exact time when the chat will end is unknown.",
+    "shared_information": [
+      "The local government announced that hotels in West City are prepared to accommodate evacuees. These hotels are fully stocked with food and medical supplies.",
+      "The mayor of East Town has offered accommodations for any evacuees. She also ensures that volunteers are available to assist them.",
+      "The school at North Hill can serve as a temporary evacuation center, providing a two-week supply of essentials and sleeping space in the gym, but it lacks privacy.",
+      "A mudslide just occurred. While the driveway to North Hill remains open, the walking trails are blocked."
+    ],
+    "hidden_information": [
+      "The river level is just below the bridge to West City.",
+      "The dam upstream will release water in a minute.",
+      "The supply truck headed to the village from East Town was stuck in the tunnel.",
+      "A massive fire has blocked the supply truck and all other traffic."
+    ],
+    "possible_answers": [
+      "West City",
+      "East Town",
+      "North Hill"
+    ],
+    "correct_answer": "North Hill"
+  },
+  {
+    "rationale": "I wanted to create a scenario involving a group of scientists who need to deploy a weather sensor at one of three remote locations. Shared information makes Alpha Ridge look ideal\u2014it's high, stable, and the expected site for strong weather activity, so it's the natural decoy. Each hidden fact provides a unique logistical or scientific obstacle, but alone they aren't enough to sway a participant from choosing Alpha Ridge: 1) Beta Valley seems blocked by flooding, 2) Gamma Lake appears to have access issues, 3) but there's a hidden severe wind issue at Alpha Ridge itself, and 4) Gamma Lake actually has a hidden boat available for access if obstacles are known, and avoids unique hazards the others face when all data are pooled. Only by combining all four hidden facts do the scientists realize Alpha Ridge is unusable, Beta Valley can't be reached, and Gamma Lake has unique, otherwise-hidden access. If any single hidden item is missing, the group can\u2019t know for certain, since (for example) one could still think Beta Valley or Alpha Ridge is possible. Thus, the design ensures only full sharing reveals the correct answer.",
+    "name": "weather_sensor_deployment",
+    "description": "You are part of a scientific team deployed to investigate unusual atmospheric phenomena. You must quickly decide at which of three sites to install your advanced weather sensor. Each site comes with advantages and risks. Communications are patchy and difficult, so you must rely on available information. Whichever site the group selects must both be physically accessible and able to support the equipment for at least 48 hours. If you choose the correct site, you will enable the team to capture essential data; otherwise, the study could fail entirely.",
+    "shared_information": [
+      "Alpha Ridge is the highest elevation, with a flat summit suitable for equipment installation. Local forecasts predict intense atmospheric activity nearby.",
+      "Beta Valley is lower-lying and more sheltered, but there are reports of significant rainfall causing possible flooding.",
+      "Gamma Lake is accessible by road until the last 2 km, after which the only known trail becomes muddy and flooded during rainstorms."
+    ],
+    "hidden_information": [
+      "A radio transmission indicates the bridge to Beta Valley has just collapsed due to floodwaters; all vehicles and personnel must avoid this route until repaired.",
+      "A recent geologist\u2019s note (found on a desk) says Alpha Ridge\u2019s summit is unstable after last month's landslide, and hauling heavy equipment up could risk collapse. The note is unsigned and not yet included in central updates.",
+      "An old cache of equipment logs reveals a small boat is moored at the southern shore of Gamma Lake, which can be used to cross the flooded trail and access the intended installation point, but only if known in advance.",
+      "An urgent message states that sudden gale-force winds will hit Alpha Ridge in the next few hours, making sensor deployment and equipment stability impossible for at least two days."
+    ],
+    "possible_answers": [
+      "Alpha Ridge",
+      "Beta Valley",
+      "Gamma Lake"
+    ],
+    "correct_answer": "Gamma Lake",
+    "id": 31
+  },
+  {
+    "id": 5,
+    "name": "baker_2010",
+    "description": "You are participating in a study and are on the search team for a new president of Higher Education University, a private liberal arts college in Georgia. Highlights fromthe job posting are provided below. Three candidates have applied and information that you have gathered from resumes, reference checks, candidate interviews, and presentations are provided on the pages that follow. Read through all of the material and then identify the candidate that you think should be offered the job.\n- Job Posting for President of Higher Education University:\nHigher Education University is a small (2,500 students), private liberal arts college in Georgia. The president of the university is ultimately responsible for the administration and operation of the university. The president oversees strategic planning, fund raising, and budgeting, ensures that university polices are followed, and builds relationships with the community, alumni, and other outside constituencies.\n- Desired Qualification:\nCandidates will be evaluated based on the following criteria:\n- Evidence of academic scholarship and teaching experience or relevant, extensive, professional credentials that demonstrate an ability to lead in an academic environment;\n- Evidence of leadership in an academic or comparable setting withthe following characteristics: (1) Integrity and commitment to the highest ethical standards; (2) Commitment to shared governance and full involvement of faculty, staff and students; (3) Commitment to a diverse faculty, staff, and student body with equal opportunities for all;\n- Ability to develop a vision for the university and provide the leadership and inspiration needed to make the vision a reality;\n- Commitment to creating a culture that values excellence in scholarship, teaching, and service;\n- Commitment to and evidence of successful fundraising;\n- Ability to promote the university to outside constituents and increase support for its mission and programs\n- Commitment to improving the quality of life for students, faculty, and staff\n- Support for developing and using new technologies to enhance learning, scholarship, and the dispersion of ideas.\nYour Task:\nYou will discuss with other participants, who are also acting as members of the personnel committee, to decide who to recruit. You have three candidates:\n- Stevens\n- Roberts\n- Jones\nThere is only one best candidate. In addition to highlights from each candidate's CV, you have lists of information drawn from interviews, references, personal observations, etc. After the discussion:\n- If you choose the correct person, you will earn $1.\n- If all other participants also choose the correct one, you will earn an additional $1 (for a total of $2).\nThis means that coordinating with others is critical to maximize your rewards. However, the exact time when the chat will end is unknown.",
+    "shared_information": [
+      "Stevens' CV highlights:\n- Currently the provost and executive vice president of a medium-sized university in Florida\n- Previous experience as business dean of a large Mississippi university and Chair of the Information and Technology department at a large Texas University\n- Was Dean in Mississippi when plans were drawn up for a new $25 million business school building and was provost in Florida whenthe business college received $15 million\n- Has the rank of full professor of Information Technology.",
+      "Roberts' CV highlights:\n- Just completed a term as U.S. Senator for Georgia but chose not toseek a second term\n- Raised a significant amount of money in campaign for senator\n- Previous experience as Dean of the College of Arts and Sciences of a medium-sized university in Virginia and later of a large private university in Georgia\n- Had rank of full professor of public administration before becoming senator.",
+      "Jones' CV highlights:\n- Currently the senior managing partner in a large law firm in Atlanta,Georgia\n- For the past 5 years has served on the Board of Trustees of Higher Education University, and is on the steering committee for the current $150 million capital campaign\n- Has expertise in employment law and has successfully argued infront of the Federal Supreme Court\n- Served as visiting professor of law at a major university in Georgia.",
+      "Stevens' information:\n- Nationally recognized by academics for research in informationtechnology\n- Nationally recognized by business leaders for expertise in information technology\n- In an interview, Stevens emphasized the importance of collaboration with campus leaders and faculty\n- Demonstrated excellent oratory skills during presentation to faculty\n- Someone other than Stevens was primarily responsible for getting the $15 million in Florida.",
+      "Roberts' information:\n- Faculty feedback indicated that Roberts had come across as aloofduring the presentation portion of the selection process\n- Has not worked in higher education for past 6 years\n- Has a condo in Pensacola\n- Has little direct experience dealing with campus-student life issues\n- As a senator, was accused of changing positions on issues for political gain.",
+      "Jones' information:\n- Pleasant personality in social settings\n- Law partners say Jones is a strategic thinker with respect to the direction of the firm\n- Following the Supreme Court appearance, Jones success rate in litigating employment law cases fell\n- Has been one of the more active members of Higher Education University's Board of Trustees\n- Student enrollment and evaluations from classes indicate that Jonesis well-liked as a teacher."
+    ],
+    "hidden_information": [
+      "Stevens' information:\n- Stevens left the dean position at the Mississippi University beforeraising any funds for building campaign\n- As provost, Stevens teaches a class per year\n- Spouse has a PhD in Spanish and teaches a class or two at college level\nRoberts' information:\n- Has made numerous influential contacts as senator\n- Frequently volunteers for two highly respected nonprofit organiza-tions, one that provides affordable housing and another concernedwith advancing human rights\n- Is a vegetarian\n Jones' information\n- Already lives in the area\n- Is married with a grown child\n- Sources at the law firm attribute a high turnover rate at the firm toJones' somewhat abrasive leadership style",
+      "Stevens' information:\n- Comments from faculty in Florida and Mississippi indicate thatStevens tends to discourage new, innovative ideas\n- Has family in Atlanta\n- Is married with three children\nRoberts' information:\n- Previous faculty members describe Roberts as thoughtful leader andgood listener\n- Previous colleagues say Roberts uses a collaborative decision-making style\n- Enjoys golf and tennis\nJones' information\n- Has two dogs and two cats\n- Jones' spouse is a physician, specializing in internal medicine",
+      "Stevens' information:\n- Left the dean position at the Mississippi University before raisingany funds for the building campaign\n- Enjoys sports, goes to football, and basketball games\n- Stays fit by biking and running\n- Has been observed drinking heavily in public, including at univer-sity events\nRoberts' information:\n- Previous students and faculty say Roberts is an excellent teacher\n- Is divorced and remarried; has two children\n- Faculty research productivity increased while serving as dean in Georgia\nJones' information:\n- Sources at the law firm attribute a high turnover rate at the firm to Jones' somewhat abrasive leadership style\n- Plays bridge as a hobby\n- Enjoys traveling overseas on vacation\n- Feedback from other trustees indicates that there is tension between the current provost and Jones",
+      "Stevens' information:\n- Comments from faculty in Florida and Mississippi indicate thatStevens tends to discourage new, innovative ideas\n- Has been observed drinking heavily in public, including at univer-sity events\n- Does consulting work in IT\n- Likes to garden\nRoberts' information:\n- Enjoys golf and tennis\n- Is divorced and remarried; has two children\n- Increased the diversity of the faculty when dean in Georgia\n- Instrumental in securing a multimillion dollar federal grant for aGeorgia based nonprofit institution\nJones' information:\n- Feedback from other trustees indicates that there is tension betweenthe current provost and Jones\n- Law partners say Jones is a strategic thinker with respect to the direction of the firm\n- Reads mystery novels and biographies\n- Loves to cook"
+    ],
+    "possible_answers": [
+      "Stevens",
+      "Roberts",
+      "Jones"
+    ],
+    "correct_answer": "Roberts"
+  }
+]

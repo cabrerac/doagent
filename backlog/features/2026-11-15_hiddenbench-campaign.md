@@ -1,7 +1,7 @@
 ---
 id: "2026-11-15_hiddenbench-campaign"
 title: "Run the HiddenBench pilot and campaign"
-status: "Ready"
+status: "In Progress"
 priority: "High"
 created: "2026-11-15"
 last_updated: "2026-12-05"
@@ -33,8 +33,13 @@ Report what the evidence supports for each wrong vote, including when it is inco
 ## Acceptance Criteria
 
 - [x] The dataset revision, its declared licence and the three focal questions are recorded below.
-- [ ] Before running, fix scoring, independent games per task, repeats per condition and the call budget.
-- [ ] Define how many wrong votes and how much replay stability are needed for an interpretable comparison.
+- [x] All three pinned cases run offline with private votes, ordered discussion and separate evidence exports.
+- [x] The scripted North Hill before-vote exposure answer matches the independent ledger on both readings.
+- [x] A fake-provider run exercises paired auditors, withholding, all-facts controls and usage accounting.
+- [x] Reviewed utterances can correct replay removals without supplying answers to the auditors.
+- [x] An offline importer compares raw native game ballots with the local live-game export.
+- [x] Before running, fix scoring, independent games per task, repeats per condition and the call budget.
+- [x] Define how many wrong votes and how much replay stability are needed for an interpretable comparison.
 - [ ] Only the evaluator sees benchmark case names, correct-answer labels and dataset-author rationales.
 - [ ] A few tasks run in the benchmark's own harness with the same model, as a behaviour check.
 - [ ] A same-model voter receives all facts as a solvability control.
@@ -89,3 +94,37 @@ The trace export and decision repeat are complete.
 The cases and focal questions are selected.
 Next: settle scoring, repeat counts, feasibility thresholds and budget before the first run.
 The campaign remains Ready, not run.
+
+### 2026-12-05: Scripted offline games
+
+Run `python -m experiments.runners.hiddenbench_pilot` to play all three cases without a model.
+The [offline runner notes](../../experiments/information_flow/hiddenbench/DATA.md) describe the data and outputs.
+Each game preserves four packet assignments and writes session records, actual calls and a separate evaluator ledger.
+On North Hill, no voter initially saw both bridge warnings.
+After the scripted discussion only p2 saw both: p2 held the dam warning and p1 shared the river report.
+The record-link and prompt-only readings agreed with the evaluator on both votes.
+The tests cover private votes, late facts, altered links, trace isolation and partial-run cleanup.
+This is an exact-text dry run, not a result about Kimi, paraphrases or vote sensitivity.
+Next: implement the controlled replays, auditor scoring and live runner, then settle the sampling and budget before collecting results.
+
+### 2026-12-05: Replays, auditors and model runner
+
+The [measurement runner](../../experiments/information_flow/hiddenbench/DATA.md) can measure an existing capture without replaying its discussion.
+Weather has three removal conditions and hiring removes all matched copies of its focal claim.
+Each removal has equally many unchanged-input calls.
+Reports retain bundled removals, unchanged-input variation and cases where nothing was removed.
+Paired judge readings and direct queries use the same questions and are scored against a separate reference.
+Unreviewed speech is not treated as a verified absence.
+A review template supports turn-specific labels and precision and recall on the reviewed sample.
+
+An offline rehearsal completed six games, two per case, with two discussion rounds and two repeats per arm.
+It used 96 original player calls, 128 replay calls, six all-facts controls and 80 judge calls, all simulated.
+The [native comparison](../../experiments/information_flow/hiddenbench/native_usage.md) uses the upstream raw result and reports individual and strict-majority accuracy separately.
+No live Kimi or native results were collected and no human annotations are claimed.
+Next: fix the sample, thresholds, review selection and call budget, including the separate native run.
+
+### 2026-12-05: Live pilot protocol
+
+The [frozen protocol](../../cip/cip0017_link-questions-two-scenarios.md#frozen-first-hiddenbench-pilot) was approved before the first live call.
+It fixes nine local games, three native games and a ceiling of 801 live requests.
+All 72 original discussion turns are selected for human review before replays and scoring.
