@@ -128,3 +128,11 @@ Next: fix the sample, thresholds, review selection and call budget, including th
 The [frozen protocol](../../cip/cip0017_link-questions-two-scenarios.md#frozen-first-hiddenbench-pilot) was approved before the first live call.
 It fixes nine local games, three native games and a ceiling of 801 live requests.
 All 72 original discussion turns are selected for human review before replays and scoring.
+
+### 2026-12-05: VM capture recovery
+
+The VM capture `hiddenbench_kimi_capture_334ad069b9274ae0809c04e46a27b653` stopped with `BadRequestError` on `case-1-001`.
+The original model ID is absent from the proxy catalogue.
+The [protocol amendment](../../cip/cip0017_link-questions-two-scenarios.md#frozen-first-hiddenbench-pilot) approves `moonshotai/Kimi-K3.1-Pro` and 802 total attempts if the VM confirms one failed call and no successful calls or games.
+The fresh capture still has a maximum of 144 requests.
+The failed run is retained separately and does not supply pilot outcomes.

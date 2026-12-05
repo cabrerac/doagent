@@ -265,7 +265,8 @@ If the pilot changes the judge or scoring rules, label it exploratory and evalua
 
 Use the three pinned cases in order, with three independent games per case.
 Each game has four voters, two ordered discussion rounds, and a private vote before and after discussion.
-Use `moonshotai/Kimi-K3` on the university proxy at temperature 0.7 for all player calls and controls.
+The originally selected proxy model was `moonshotai/Kimi-K3` (see the recovery amendment below).
+Use temperature 0.7 for all player calls and controls.
 Use the same model at temperature zero for both judge readings.
 North Hill game 1, voter p2, final vote is the worked example regardless of the result.
 The all-facts control makes one call per original game and has no discussion.
@@ -293,13 +294,24 @@ This descriptive threshold is not a significance test or proof of private reason
 A case with wrong final votes in fewer than two independent games is inconclusive for wrong-vote diagnosis.
 Do not extend the sample based on its results.
 
-The maximum is 801 live model requests, counting failed attempts.
+The original ceiling was 801 live model requests, counting failed attempts.
 Allow 144 for capture, 609 for measurement (480 repeats, nine controls and 120 judge calls), and 48 for the native check.
 Do not replace a failed game with an extra independent game.
 Use the pinned authors' harness on the same three cases with one fresh game per case, two rounds, seed 2026 and temperature 0.7.
 Report actual completeness and costs separately for each side.
 Do not claim equivalence from this small native sample.
 Report feasibility from reference availability, wrong-vote coverage, baseline variation and practical costs, not from which auditor wins.
+
+**Recovery amendment, 2026-12-05.** The VM reported a bad request on `case-1-001`.
+The proxy catalogue listed `moonshotai/Kimi-K3.1-Pro` and `moonshotai/Kimi-latest`, but not the original ID.
+The provider's explanation was not retained, so the model mismatch is the likely cause, not a confirmed diagnosis.
+The following amendment applies only if the failed VM capture shows zero completed games and exactly one attempted, failed call.
+Keep that run's manifest and journal and count its attempt.
+In a fresh VM capture pass `--model moonshotai/Kimi-K3.1-Pro` explicitly.
+Use that same versioned ID for players, controls, judges and the native harness.
+The amended ceiling is 802: one failed setup request plus the original allowances of 144, 609 and 48.
+No sample size, prompt, temperature, scoring rule or stopping criterion changes.
+If the manifest shows a different history, reconcile it before starting another run.
 
 Traitors gets its own pilot after the HiddenBench pilot, at the published size of ten agents.
 A published run of that game uses about 500,000 tokens.
