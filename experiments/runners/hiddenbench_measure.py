@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
+import sys
 from pathlib import Path
 
 from examples._shared.llm_client import PROXY_MODEL, create_llm_client
@@ -18,6 +20,17 @@ def _positive(text: str) -> int:
     return value
 
 
+def _timeout(text: str) -> float:
+    value = float(text)
+    if not math.isfinite(value) or value <= 0:
+        raise argparse.ArgumentTypeError("must be a finite positive number of seconds")
+    return value
+
+
+def _progress(message: str) -> None:
+    print(message, file=sys.stderr, flush=True)
+
+
 def main(argv: list[str] | None = None) -> None:
     """Run a measurement, capture games only, or measure an existing capture."""
     parser = argparse.ArgumentParser(description=__doc__)
@@ -26,7 +39,11 @@ def main(argv: list[str] | None = None) -> None:
         sub = subs.add_parser(action)
         sub.add_argument("--mode", choices=("fake", "kimi"), default="fake")
         sub.add_argument("--output-base", type=Path, default=Path("output"))
-        sub.add_argument("--max-calls", type=_positive)
+        sub.add_argument("--max-calls", type=_positive, help="Maximum provider attempts, including retries.")
+        sub.add_argument("--timeout-seconds", type=_timeout, default=60.0,
+                         help="Provider timeout per attempt in seconds (default: 60).")
+        sub.add_argument("--timeout-retries", type=int, choices=(0, 1), default=1,
+                         help="Retry a timed-out request once if budget remains (default: 1).")
         if action in ("run", "capture"):
             sub.add_argument("--games", type=_positive, help="Independent games per case.")
             sub.add_argument("--rounds", type=_positive)
@@ -59,10 +76,12 @@ def main(argv: list[str] | None = None) -> None:
     reviews = None
     if getattr(args, "reviews", None):
         reviews = json.loads(args.reviews.read_text(encoding="utf-8"))
-    client = fake_client if args.mode == "fake" else create_llm_client(max_retries=0, reported_usage_only=True)
+    client = fake_client if args.mode == "fake" else create_llm_client(
+        timeout=args.timeout_seconds, max_retries=0, reported_usage_only=True)
     root = new_run(args.output_base, f"{args.mode}_{args.action}")
     print(root, flush=True)
-    meter = CallMeter(client, args.max_calls or 10000, root / "usage.jsonl")
+    meter = CallMeter(client, args.max_calls or 10000, root / "usage.jsonl",
+                      timeout_retries=args.timeout_retries, progress=_progress)
     if args.action != "measure":
         capture(root, settings, meter)
     if args.action != "capture":

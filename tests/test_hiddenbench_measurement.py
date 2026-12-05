@@ -11,7 +11,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 from examples._shared.llm_client import LLMResponse, create_llm_client
-from experiments.information_flow.hiddenbench.calls import BudgetExceeded, CallMeter, fake_client
+from experiments.information_flow.hiddenbench.calls import BudgetExceeded, CallMeter, ProviderCallFailed, fake_client
 from experiments.information_flow.hiddenbench.cases import load_cases
 from experiments.information_flow.hiddenbench.game import play, scripted_reply
 from experiments.information_flow.hiddenbench.measurement import Settings, capture, measure
@@ -72,6 +72,160 @@ class HiddenBenchMeasurements(unittest.TestCase):
                 main(["run", "--mode", "kimi", "--output-base", str(self.root)])
             sdk.assert_not_called()
         self.assertFalse(any(self.root.iterdir()))
+
+    def test_timeout_retry_preserves_vote_live_provenance_and_budget(self):
+        requests = []
+        progress = []
+
+        def display(message):
+            progress.append(message)
+            if "games saved" in message:
+                saved = json.loads((self.root / "capture.json").read_text())["games"]
+                self.assertIn(f"{len(saved)}/3 games saved", message)
+
+        def client(**kwargs):
+            self.assertTrue(progress[-1].endswith("starting"))
+            requests.append(kwargs)
+            if len(requests) == 1:
+                raise TimeoutError("private provider text")
+            if len(requests) == 2:
+                failed, = meter.journal.read_text().splitlines()
+                self.assertEqual(json.loads(failed)["diagnostic"]["retry"], "scheduled")
+            response = fake_client(**kwargs)
+            return LLMResponse(response.text, "openai", "test", "resolved", response.usage)
+
+        meter = self.meter(37, client)
+        meter.progress = display
+        with patch("experiments.information_flow.hiddenbench.calls.sleep") as pause:
+            capture(self.root, Settings("kimi", "test", 0.7, 1, 1), meter)
+        pause.assert_called_once_with(1)
+        self.assertEqual(requests[0], requests[1])
+        self.assertEqual([(e["number"], e["request"], e["attempt"]) for e in meter.entries[:3]],
+                         [(1, 1, 1), (2, 1, 2), (3, 3, 1)])
+        self.assertEqual(len(json.loads((self.root / "traces/case-1-001.json").read_text())), 12)
+        manifest = json.loads((self.root / "capture.json").read_text())
+        self.assertEqual(manifest["usage"]["player"]["calls"], 37)
+        self.assertEqual(manifest["usage"]["player"]["failed"], 1)
+        self.assertEqual(manifest["status"], "complete")
+        games = json.loads((self.root / "native-local-games.json").read_text())
+        self.assertEqual([g["mode"] for g in games], ["live"] * 3)
+        self.assertIn("3/3 games saved", progress[-1])
+
+    def test_retry_exhausted_disabled_or_out_of_budget_never_sends_extra_call(self):
+        for retries, limit, count, reason in [(1, 9, 2, "retry limit reached"),
+                                               (0, 9, 1, "retry limit reached"),
+                                               (1, 1, 1, "budget exhausted")]:
+            with self.subTest(retries=retries, limit=limit):
+                client = Mock(side_effect=TimeoutError("do not expose"))
+                meter = CallMeter(client, limit, self.root / f"{retries}-{limit}.jsonl", timeout_retries=retries)
+                with patch("experiments.information_flow.hiddenbench.calls.sleep") as pause:
+                    with self.assertRaisesRegex(ProviderCallFailed, reason):
+                        meter.caller("replay", "test", 0.7, "case-2-001")("hidden input")
+                self.assertEqual(pause.call_count, count - 1)
+                self.assertEqual(client.call_count, count)
+                self.assertEqual([e["status"] for e in meter.entries], ["failed"] * count)
+                self.assertEqual(len(meter.journal.read_text().splitlines()), count)
+
+    def test_sdk_read_timeout_is_retried_using_an_offline_transport(self):
+        try:
+            import httpx
+            import openai
+        except ImportError:
+            self.skipTest("The optional provider SDK is not installed")
+        requests = []
+
+        def transport(request):
+            requests.append(request.content)
+            if len(requests) == 1:
+                raise httpx.ReadTimeout("private timeout detail", request=request)
+            return httpx.Response(200, json={
+                "id": "test", "object": "chat.completion", "model": "m", "created": 0,
+                "choices": [{"index": 0, "finish_reason": "stop",
+                             "message": {"role": "assistant", "content": "reply"}}],
+            })
+
+        make_sdk = openai.OpenAI
+        with httpx.Client(transport=httpx.MockTransport(transport)) as http:
+            with patch.object(openai, "OpenAI", side_effect=lambda **opts: make_sdk(http_client=http, **opts)):
+                with patch("examples._shared.llm_client.load_dotenv"):
+                    meter = self.meter(2, create_llm_client(api_key="unused", max_retries=0))
+            with patch("experiments.information_flow.hiddenbench.calls.sleep"):
+                self.assertEqual(meter.caller("judge_records", "m", 0, "test")("input"), "reply")
+        self.assertEqual(len(requests), 2)
+        self.assertEqual(requests[0], requests[1])
+        self.assertEqual(meter.entries[0]["diagnostic"]["cause_type"], "ReadTimeout")
+        self.assertNotIn("private timeout detail", meter.journal.read_text())
+
+    def test_bad_request_keeps_actionable_details_in_manifest_but_not_raw_provider_text(self):
+        class BadRequestError(Exception):
+            status_code = 400
+            code = "model_not_found"
+            param = "model"
+
+        client = Mock(side_effect=BadRequestError("secret credential and original prompt"))
+        meter = self.meter(client=client)
+        messages = []
+        meter.progress = messages.append
+        with self.assertRaisesRegex(ProviderCallFailed, "http_status=400") as error:
+            capture(self.root, self.settings, meter)
+        client.assert_called_once()
+        state = json.loads((self.root / "capture.json").read_text())
+        details = state["failure_details"]
+        self.assertEqual((state["status"], details["stage"], details["game"], details["role"]),
+                         ("partial", "capture/play", "case-1-001", "player"))
+        self.assertEqual(details["diagnostic"]["provider_code"], "model_not_found")
+        self.assertEqual(details["diagnostic"]["parameter"], "model")
+        self.assertIn("model ID", details["reason"])
+        self.assertFalse(any("games saved" in line for line in messages))
+        for text in (str(error.exception), json.dumps(state), meter.journal.read_text(), str(messages)):
+            self.assertNotIn("secret credential", text)
+            self.assertNotIn("original prompt", text)
+        # Provider fields can also contain arbitrary response text.
+        client.side_effect.code = client.side_effect.param = "secret credential"
+        with self.assertRaises(ProviderCallFailed):
+            meter.caller("player", "test", 0.7, "test")("input")
+        self.assertNotIn("secret credential", meter.journal.read_text())
+
+    def test_invalid_vote_records_local_cause_but_does_not_retry(self):
+        client = Mock(return_value=LLMResponse("bad private vote", "test", "test", "test", {}))
+        meter = self.meter(client=client)
+        with self.assertRaises(ValueError):
+            capture(self.root, self.settings, meter)
+        client.assert_called_once()
+        state = json.loads((self.root / "capture.json").read_text())
+        self.assertEqual(state["failure_details"]["location"], "parse_vote")
+        self.assertIn("valid vote", state["failure_details"]["reason"])
+        self.assertNotIn("bad private vote", json.dumps(state))
+        self.assertEqual(meter.entries[0]["status"], "ok")
+
+    def test_measurement_failure_identifies_the_audit_stage_and_attempt(self):
+        capture(self.root, self.settings, self.meter())
+
+        def client(**kwargs):
+            if kwargs["messages"][0]["content"].startswith("Reading: traces"):
+                raise TimeoutError("private detail")
+            return fake_client(**kwargs)
+
+        meter = CallMeter(client, 20, self.root / "audit.jsonl", timeout_retries=0)
+        out = self.root / "scores"
+        with self.assertRaises(ProviderCallFailed):
+            measure(self.root, out, meter, judge_model="judge", repeats=1)
+        report = json.loads((out / "report.json").read_text())
+        details = report["failure_details"]
+        self.assertEqual((report["status"], details["stage"], details["role"], details["number"]),
+                         ("partial", "measure/score", "judge_traces", 2))
+        self.assertEqual(report["measurement_usage"]["judge_traces"]["failed"], 1)
+
+    def test_cli_wires_provider_timeout_without_enabling_sdk_retries(self):
+        with patch("experiments.runners.hiddenbench_measure.create_llm_client",
+                   return_value=Mock(side_effect=TimeoutError())) as factory:
+            with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()) as err:
+                with self.assertRaises(ProviderCallFailed):
+                    main(["capture", "--output-base", str(self.root), "--mode", "kimi", "--max-calls", "10",
+                          "--games", "1", "--rounds", "1", "--timeout-seconds", "90", "--timeout-retries", "0"])
+        factory.assert_called_once_with(timeout=90, max_retries=0, reported_usage_only=True)
+        factory.return_value.assert_called_once()
+        self.assertIn("attempt 1/10", err.getvalue())
 
     def test_proxy_counts_only_reported_tokens_and_disables_hidden_retries(self):
         sdk = Mock()
@@ -141,10 +295,13 @@ class HiddenBenchMeasurements(unittest.TestCase):
 
     def test_full_fake_cli_never_initialises_a_provider(self):
         with patch("experiments.runners.hiddenbench_measure.create_llm_client") as sdk:
-            with redirect_stdout(io.StringIO()):
+            with redirect_stdout(io.StringIO()) as out, redirect_stderr(io.StringIO()) as err:
                 main(["run", "--output-base", str(self.root)])
             sdk.assert_not_called()
         result, = self.root.iterdir()
+        self.assertEqual(out.getvalue().splitlines(), [str(result)])
+        self.assertIn("capture | 3/3 games saved", err.getvalue())
+        self.assertIn("measure | 3/3 games scored and saved", err.getvalue())
         self.assertEqual(json.loads((result / "report.json").read_text())["status"], "complete")
 
     def test_reviewed_paraphrase_changes_real_removal_but_not_automatic_auditors(self):

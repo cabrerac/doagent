@@ -13,7 +13,7 @@ from uuid import uuid4
 from doagent.records import SimpleRecord
 from examples._shared.llm_client import PROXY_BASE_URL
 
-from .calls import CallMeter, totals
+from .calls import BudgetExceeded, CallMeter, ProviderCallFailed, totals
 from .cases import REVISION, Case, fact_texts, load_cases
 from .claims import SpeechAnnotation
 from .game import GameRun, VOTE_INSTRUCTION, parse_vote, play, player_session
@@ -63,6 +63,33 @@ def new_run(output_base: Path, prefix: str) -> Path:
     return root
 
 
+def _mark_partial(state: dict, exc: BaseException, stage: str, game: str | None, meter: CallMeter) -> None:
+    """Keep the failing stage and safe diagnostic details alongside the completed games."""
+    details = {"stage": stage, "game": game}
+    if isinstance(exc, ProviderCallFailed):
+        details.update(exc.details)
+        reason = str(exc)
+    else:
+        tb = exc.__traceback__
+        while tb and tb.tb_next:
+            tb = tb.tb_next
+        location = tb.tb_frame.f_code.co_name if tb else "unknown"
+        details["location"] = location
+        if isinstance(exc, BudgetExceeded):
+            reason = str(exc)
+        elif isinstance(exc, KeyboardInterrupt):
+            reason = "Interrupted by the operator."
+        elif location == "parse_vote":
+            reason = "The model reply did not contain a valid vote for a listed option."
+        elif isinstance(exc, OSError) and exc.errno is not None:
+            reason = f"Operating system error {exc.errno} in {location}."
+        else:
+            reason = f"{type(exc).__name__} in {location}."
+    details["reason"] = reason
+    state.update(status="partial", failure=type(exc).__name__, failure_details=details)
+    meter.notify(f"{stage} stopped at {game or 'setup'}: {reason}")
+
+
 def capture(root: Path, settings: Settings, meter: CallMeter) -> Path:
     """Capture each discussion once and checkpoint its evidence before starting the next game."""
     manifest = {"schema": 1, "dataset_revision": REVISION, "settings": asdict(settings),
@@ -73,14 +100,20 @@ def capture(root: Path, settings: Settings, meter: CallMeter) -> Path:
     _write(path, manifest)
     review_sheets = {}
     native_games = []
+    stage, name = "capture/setup", None
     try:
-        for case in load_cases():
+        cases = load_cases()
+        total = len(cases) * settings.games
+        for case in cases:
             for index in range(1, settings.games + 1):
                 name = f"{case.label}-{index:03d}"
+                stage = "capture/play"
+                meter.notify(f"capture | game {len(manifest['games']) + 1}/{total} {name} starting")
                 caller = meter.caller("player", settings.player_model, settings.temperature, name)
                 start = perf_counter()
                 run = play(case.deal, rounds=settings.rounds, reply=caller, instructed=True)
                 seconds = perf_counter() - start
+                stage = "capture/save"
                 files = {}
                 for kind, data in (("records", run.records), ("traces", run.calls), ("evaluator", run.events)):
                     files[kind] = _write(root / kind / f"{name}.json", data)
@@ -88,8 +121,9 @@ def capture(root: Path, settings: Settings, meter: CallMeter) -> Path:
                 for row in review_sheets[name]["rows"]:
                     row["bundled"] = None
                 _write(root / "review-template.json", review_sheets)
-                live = settings.mode == "kimi" and all(e.get("provider") == "openai"
-                                                       for e in meter.entries if e["game"] == name)
+                providers = {e["provider"] for e in meter.entries if e["game"] == name
+                             and e["role"] == "player" and e["status"] == "ok"}
+                live = settings.mode == "kimi" and providers == {"openai"}
                 native_games.append({
                     "game_id": f"{root.name}/{name}", "source_id": case.source_id,
                     "mode": "live" if live else "fake", "dataset_revision": REVISION, "profile": "hidden",
@@ -102,9 +136,10 @@ def capture(root: Path, settings: Settings, meter: CallMeter) -> Path:
                 manifest["games"].append({"game": name, "case": case.label, "source_id": case.source_id,
                                           "index": index, "play_seconds": seconds, "files": files})
                 _write(path, manifest)
+                meter.notify(f"capture | {len(manifest['games'])}/{total} games saved ({name})")
         manifest["status"] = "complete"
-    except Exception as exc:
-        manifest.update(status="partial", failure=type(exc).__name__)
+    except (Exception, KeyboardInterrupt) as exc:
+        _mark_partial(manifest, exc, stage, name, meter)
         raise
     finally:
         manifest["usage"] = totals([e for e in meter.entries if e["role"] == "player"])
@@ -220,6 +255,8 @@ def measure(source: Path, root: Path, meter: CallMeter, *, judge_model: str, rep
     if path.exists():
         raise FileExistsError(path)
     _write(path, report)
+    stage, name = "measure/verify", None
+    total = len(manifest["games"])
     try:
         # Check every input before spending model calls on the first game.
         prepared = []
@@ -229,9 +266,12 @@ def measure(source: Path, root: Path, meter: CallMeter, *, judge_model: str, rep
             labels, annotations = _review(case, run, reviews.get(name, {}))
             prepared.append((entry, name, case, run, labels, annotations))
         for entry, name, case, run, labels, annotations in prepared:
+            meter.notify(f"measure | game {len(report['games']) + 1}/{total} {name} starting")
+            stage = "measure/all_facts"
             control = _control(case, meter.caller("all_facts", settings.player_model, settings.temperature, name))
             _write(root / "controls" / f"{name}.json", control)
             new_calls = []
+            stage = "measure/replays"
             reply = meter.caller("replay", settings.player_model, settings.temperature, name)
             with player_session(case.deal, settings.rounds, reply, new_calls, instructed=True) as (session, agents, _):
                 for row in run.records:
@@ -247,9 +287,12 @@ def measure(source: Path, root: Path, meter: CallMeter, *, judge_model: str, rep
                 reading = "traces" if prompt.startswith("Reading: traces") else "records"
                 return meter.caller(f"judge_{reading}", judge_model, 0.0, name)(prompt)
 
+            stage = "measure/replay_audit"
             replay_export["auditor_check"] = audit_repeats(case, replay, new_calls, repeat_records, judge)
             _write(replay_path, replay_export)
+            stage = "measure/score"
             scores = score_game(case, run, judge, human_labels=labels)
+            stage = "measure/save"
             _write(root / "audits" / f"{name}.json", scores)
             votes = {e["voter"]: e["option"] for e in run.events if e["kind"] == "vote" and e["phase"] == "post"}
             n_correct = sum(o == case.correct_answer for o in votes.values())
@@ -260,9 +303,10 @@ def measure(source: Path, root: Path, meter: CallMeter, *, judge_model: str, rep
                                     "audit_accuracy": scores["accuracy"], "mention_scores": scores["mention_scores"],
                                     "audits": f"audits/{name}.json", "replays": f"replays/{name}.json"})
             _write(path, report)
+            meter.notify(f"measure | {len(report['games'])}/{total} games scored and saved ({name})")
         report["status"] = "complete" if manifest["status"] == "complete" else "partial_capture"
-    except Exception as exc:
-        report.update(status="partial", failure=type(exc).__name__)
+    except (Exception, KeyboardInterrupt) as exc:
+        _mark_partial(report, exc, stage, name, meter)
         raise
     finally:
         report["measurement_usage"] = totals(meter.entries[start_index:])
