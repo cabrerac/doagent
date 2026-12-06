@@ -10,7 +10,7 @@ from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from experiments.information_flow.hiddenbench import native
+from experiments.information_flow.hiddenbench import native_comparison
 from experiments.information_flow.hiddenbench.cases import DATA, PLAYERS, REVISION, load_cases
 
 
@@ -73,7 +73,7 @@ class NativeComparisonTest(unittest.TestCase):
             "runs": self.runs,
         }
         self.info = {
-            "repository": native.HARNESS_REPO, "revision": native.HARNESS_REVISION, "dataset_revision": REVISION,
+            "repository": native_comparison.HARNESS_REPO, "revision": native_comparison.HARNESS_REVISION, "dataset_revision": REVISION,
             "benchmark_sha256": hashlib.sha256(DATA.read_bytes()).hexdigest(), "profile": "hidden",
             "model": "fixture/1.0", "rounds": 2, "duplications": 2, "seed": 7, "provider": "openai-compatible",
             "base_url": "https://example.invalid/v1", "temperature": 0, "extra_prompt": "", "special_agent_ratio": 1,
@@ -88,7 +88,7 @@ class NativeComparisonTest(unittest.TestCase):
 
     def compare(self):
         """Compare fixture games through the public entry point."""
-        return native.compare_native(self.path, self.games)
+        return native_comparison.compare_native(self.path, self.games)
 
     def test_import_counts_games_and_uses_strict_majority(self):
         report = self.compare()
@@ -111,7 +111,7 @@ class NativeComparisonTest(unittest.TestCase):
         local.write_text(json.dumps(self.games), encoding="utf-8")
         out = StringIO()
         with redirect_stdout(out):
-            native.main([str(self.path), str(local)])
+            native_comparison.main([str(self.path), str(local)])
         self.assertEqual(json.loads(out.getvalue()), self.compare())
 
     def test_local_conditions_and_game_evidence_must_match(self):
@@ -124,10 +124,10 @@ class NativeComparisonTest(unittest.TestCase):
             with self.subTest(key=key, wrong=wrong):
                 row = self.games[0] | {key: wrong}
                 with self.assertRaises(ValueError):
-                    native.compare_native(self.path, [row, *self.games[1:]])
+                    native_comparison.compare_native(self.path, [row, *self.games[1:]])
         for invalid in (self.games[1:], self.games + [self.games[0]], [{"accuracy": 1.0}], []):
             with self.assertRaises(ValueError):
-                native.compare_native(self.path, invalid)
+                native_comparison.compare_native(self.path, invalid)
 
     def test_receipt_must_be_present_pinned_and_match_bytes(self):
         self.path.write_bytes(self.path.read_bytes() + b"\n")
@@ -187,7 +187,7 @@ class NativeComparisonTest(unittest.TestCase):
             self.save()
             if changed:
                 with self.assertRaisesRegex(ValueError, "pinned"):
-                    native.compare_native(self.path, self.games[:1], benchmark=benchmark)
+                    native_comparison.compare_native(self.path, self.games[:1], benchmark=benchmark)
             else:
-                result = native.compare_native(self.path, self.games[:1], benchmark=benchmark)
+                result = native_comparison.compare_native(self.path, self.games[:1], benchmark=benchmark)
                 self.assertEqual([r["source_id"] for r in result["cases"]], [2])
