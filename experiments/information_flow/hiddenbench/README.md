@@ -80,5 +80,5 @@ A failed command retains the call journal and completed games and marks the mani
 Original capture cost includes bytes and elapsed time to serialize and write each evidence file.
 Those are export costs, not an estimate of overhead against an uninstrumented deployment.
 
-For the [native behaviour comparison](native_usage.md), use `native-local-games.json` from a live capture as the local input.
+For the native behaviour comparison, run `python -m experiments.information_flow.hiddenbench.native_comparison` on `native-local-games.json` from a live capture.
 The importer rejects fake games.

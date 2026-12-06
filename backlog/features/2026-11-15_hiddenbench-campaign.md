@@ -4,7 +4,7 @@ title: "Run the HiddenBench pilot and campaign"
 status: "In Progress"
 priority: "High"
 created: "2026-11-15"
-last_updated: "2026-12-05"
+last_updated: "2026-12-06"
 category: "features"
 related_cips:
 - "0017"
@@ -98,7 +98,7 @@ The campaign remains Ready, not run.
 ### 2026-12-05: Scripted offline games
 
 Run `python -m experiments.runners.hiddenbench_pilot` to play all three cases without a model.
-The [offline runner notes](../../experiments/information_flow/hiddenbench/DATA.md) describe the data and outputs.
+The [offline runner notes](../../experiments/information_flow/hiddenbench/README.md) describe the data and outputs.
 Each game preserves four packet assignments and writes session records, actual calls and a separate evaluator ledger.
 On North Hill, no voter initially saw both bridge warnings.
 After the scripted discussion only p2 saw both: p2 held the dam warning and p1 shared the river report.
@@ -109,7 +109,7 @@ Next: implement the controlled replays, auditor scoring and live runner, then se
 
 ### 2026-12-05: Replays, auditors and model runner
 
-The [measurement runner](../../experiments/information_flow/hiddenbench/DATA.md) can measure an existing capture without replaying its discussion.
+The [measurement runner](../../experiments/information_flow/hiddenbench/README.md) can measure an existing capture without replaying its discussion.
 Weather has three removal conditions and hiring removes all matched copies of its focal claim.
 Each removal has equally many unchanged-input calls.
 Reports retain bundled removals, unchanged-input variation and cases where nothing was removed.
@@ -119,7 +119,7 @@ A review template supports turn-specific labels and precision and recall on the 
 
 An offline rehearsal completed six games, two per case, with two discussion rounds and two repeats per arm.
 It used 96 original player calls, 128 replay calls, six all-facts controls and 80 judge calls, all simulated.
-The [native comparison](../../experiments/information_flow/hiddenbench/native_usage.md) uses the upstream raw result and reports individual and strict-majority accuracy separately.
+The [native comparison](../../experiments/information_flow/hiddenbench/native_comparison.py) uses the upstream raw result and reports individual and strict-majority accuracy separately.
 No live Kimi or native results were collected and no human annotations are claimed.
 Next: fix the sample, thresholds, review selection and call budget, including the separate native run.
 
@@ -136,3 +136,17 @@ The original model ID is absent from the proxy catalogue.
 The [protocol amendment](../../cip/cip0017_link-questions-two-scenarios.md#frozen-first-hiddenbench-pilot) approves `moonshotai/Kimi-K3.1-Pro` and 802 total attempts if the VM confirms one failed call and no successful calls or games.
 The fresh capture still has a maximum of 144 requests.
 The failed run is retained separately and does not supply pilot outcomes.
+
+### 2026-12-06: Paused before a complete capture
+
+No nine-game capture is complete, and no discussion has been reviewed.
+`hiddenbench_kimi_capture_c0a6bf051f3a4529b8737815da357d55` saved six games and stopped on a 60-second timeout.
+A later run retried that timeout once and still stopped on `case-3-001`.
+`hiddenbench_kimi_capture_f09e149e77144b9ca886869038ea36dd` used a 180-second timeout and stopped because 144 attempts were exhausted.
+Keep those directories.
+The next capture allows 288 attempts so each of the 144 turns can be sent once more after a timeout.
+The command is `capture` with `moonshotai/Kimi-K3.1-Pro`, 3 games, 2 rounds, temperature 0.7, and `--timeout-seconds 180`.
+Measurement waits until that capture is complete and all 72 turns are reviewed.
+The 802-request ceiling in CIP-0017 has not been amended.
+`native.py` is renamed to `native_comparison.py` locally, and `native_usage.md` is removed locally.
+Neither change is committed.

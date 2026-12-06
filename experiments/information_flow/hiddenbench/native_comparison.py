@@ -162,7 +162,7 @@ def compare_native(native_output: Path | str, local_games: list[dict], *,
 
     Args:
         native_output: Unmodified result JSON from the pinned HiddenBench eval command.
-        local_games: One live game per row in the format described in native_usage.md.
+        local_games: One live game per row, as written to native-local-games.json by capture.
         receipt: Operator's run receipt, defaulting to the sibling .receipt.json file.
         benchmark: Exact input JSON passed to the native runner.
 

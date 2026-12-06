@@ -2,7 +2,7 @@
 author: "Christian Cabrera"
 created: "2026-11-15"
 id: "0017"
-last_updated: "2026-12-05"
+last_updated: "2026-12-06"
 status: "In Progress"
 compressed: false
 related_requirements:
@@ -463,3 +463,12 @@ On the scripted Hidden Profile run, a judge that matches the exact answers has n
 Selected the three cases for the first paper evaluation and the checks for comparing auditors fairly.
 Revised the scale decision and Traitors measure so that a tie or an inconclusive replay is reportable.
 No model-backed pilot or campaign has run as part of this update.
+
+### 2026-12-06
+
+Live capture on the VM has started and no directory yet contains nine complete games.
+Partial directories are kept and are not pilot outcomes.
+The next capture uses a 180-second timeout and a 288-attempt cap.
+That cap is the 144 turns plus one retry each.
+The written ceiling remains 802.
+Measurement stays blocked until the capture is complete and the 72 discussion turns are reviewed.
