@@ -77,7 +77,7 @@ def main(argv: list[str] | None = None) -> None:
     if getattr(args, "reviews", None):
         reviews = json.loads(args.reviews.read_text(encoding="utf-8"))
     client = fake_client if args.mode == "fake" else create_llm_client(
-        timeout=args.timeout_seconds, max_retries=0, reported_usage_only=True)
+        timeout=args.timeout_seconds, max_retries=0, reported_usage_only=True, fresh_replies=True)
     root = new_run(args.output_base, f"{args.mode}_{args.action}")
     print(root, flush=True)
     meter = CallMeter(client, args.max_calls or 10000, root / "usage.jsonl",

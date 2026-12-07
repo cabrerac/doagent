@@ -140,6 +140,9 @@ class CallMeter:
                                            temperature=temperature)
                     entry.update(status="ok", provider=response.provider, response_model=response.response_model,
                                  usage=response.usage, output_bytes=len(response.text.encode()))
+                    cached = getattr(response, "cached", None)
+                    if cached is not None:
+                        entry["cached"] = cached
                 except KeyboardInterrupt:
                     entry.update(status="interrupted", failure="KeyboardInterrupt")
                     self._record(entry, start)
@@ -161,6 +164,13 @@ class CallMeter:
                     if not retry:
                         raise ProviderCallFailed(entry, reason) from None
                 else:
+                    if entry.get("cached"):
+                        reason = "The proxy returned a cached reply. A fresh reply is required."
+                        entry.update(status="failed", failure="cached_reply",
+                                     diagnostic={"exception": "CachedReply", "reason": reason})
+                        self._record(entry, start)
+                        self.notify(f"{label} failed after {entry['seconds']:.1f}s: {reason}")
+                        raise ProviderCallFailed(entry, reason)
                     self._record(entry, start)
                     self.notify(f"{label} ok after {entry['seconds']:.1f}s")
                     return response.text

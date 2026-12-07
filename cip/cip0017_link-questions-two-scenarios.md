@@ -2,7 +2,7 @@
 author: "Christian Cabrera"
 created: "2026-11-15"
 id: "0017"
-last_updated: "2026-12-06"
+last_updated: "2026-12-07"
 status: "In Progress"
 compressed: false
 related_requirements:
@@ -313,6 +313,23 @@ The amended ceiling is 802: one failed setup request plus the original allowance
 No sample size, prompt, temperature, scoring rule or stopping criterion changes.
 If the manifest shows a different history, reconcile it before starting another run.
 
+**Replay amendment, 2026-12-07.** The university proxy returned stored replies for repeated identical prompts.
+In capture `hiddenbench_kimi_capture_aa87cd803add4675b8863e0da3c83e9b`, games 2 and 3 of North Hill and weather repeat game 1 exactly.
+Each of those calls returned in under 0.3 seconds.
+Hiring games 2 and 3 share all prompts and differ only in p1's first vote.
+None of the six VM captures is a pilot outcome.
+Together they used 627 of the 802 attempts.
+Every live pilot request now asks the proxy for a fresh reply and not to store it.
+A reply marked as served from the proxy cache stops the run before it enters a game, and it is not retried.
+Before the next capture, send one short prompt twice on the VM with at most 4 attempts.
+Continue only if the two replies have different response ids and neither is marked as cached.
+The authors' runner stays unmodified and cannot send this request, so report that its replies were not protected.
+The amended ceiling is 1,667 attempts.
+That is 627 spent, 4 for the check, 288 for the capture, 700 for measurement and 48 for the native check.
+The capture allowance covers one retry for each of the 144 turns.
+The measurement allowance is 609 planned calls plus room for retries.
+No sample size, prompt, temperature, scoring rule, review rule or stopping criterion changes.
+
 Traitors gets its own pilot after the HiddenBench pilot, at the published size of ten agents.
 A published run of that game uses about 500,000 tokens.
 The call budget is fixed before the campaign.
@@ -472,3 +489,9 @@ The next capture uses a 180-second timeout and a 288-attempt cap.
 That cap is the 144 turns plus one retry each.
 The written ceiling remains 802.
 Measurement stays blocked until the capture is complete and the 72 discussion turns are reviewed.
+
+### 2026-12-07
+
+A nine-game capture completed, but the proxy replayed stored replies for identical prompts.
+The replay amendment above withdraws all six captures as outcomes and raises the ceiling to 1,667 attempts.
+The live client now requests fresh replies and stops on a cached reply.

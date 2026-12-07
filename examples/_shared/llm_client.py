@@ -15,6 +15,8 @@ from .env_file import load_dotenv
 PROXY_BASE_URL = "https://llm.hpc.cam.ac.uk"
 PROXY_MODEL = "moonshotai/Kimi-K3"
 PROXY_API_KEY_ENV = "LITE_LLM_API_KEY"
+_FRESH_REPLY_BODY = {"cache": {"no-cache": True, "no-store": True}}
+_CACHE_HEADERS = ("x-litellm-cache-key", "x-litellm-cache-hit")
 
 
 def proxy_api_key() -> str:
@@ -48,16 +50,23 @@ class LLMResponse:
     requested_model: str
     response_model: str
     usage: Dict[str, int]
+    cached: Optional[bool] = None
 
     def to_dict(self) -> Dict[str, Any]:
-        """Return a JSON-serializable representation."""
-        return {
+        """Return a JSON-serializable representation.
+
+        The cached field is included only when the provider reported it.
+        """
+        result = {
             "text": self.text,
             "provider": self.provider,
             "requested_model": self.requested_model,
             "response_model": self.response_model,
             "usage": dict(self.usage),
         }
+        if self.cached is not None:
+            result["cached"] = self.cached
+        return result
 
 
 LLMClient = Callable[..., LLMResponse]
@@ -70,6 +79,7 @@ def create_llm_client(
     timeout: float = 60.0,
     max_retries: Optional[int] = None,
     reported_usage_only: bool = False,
+    fresh_replies: bool = False,
 ) -> LLMClient:
     """Create a provider client returning text, model identity, and token usage.
 
@@ -90,6 +100,9 @@ def create_llm_client(
             Leave unset to keep the provider default.
         reported_usage_only:
             Omit missing token counts from OpenAI-compatible replies instead of using zero.
+        fresh_replies:
+            Ask the OpenAI-compatible proxy not to return or store a cached reply.
+            The response then reports whether the proxy marked it as cached.
 
     Returns:
         A callable that takes model, messages, and temperature.
@@ -119,11 +132,23 @@ def create_llm_client(
             messages: list,
             temperature: float = 0.0,
         ) -> LLMResponse:
-            response = sdk_client.chat.completions.create(
-                model=model,
-                messages=messages,
-                temperature=temperature,
-            )
+            cached = None
+            if fresh_replies:
+                raw = sdk_client.chat.completions.with_raw_response.create(
+                    model=model,
+                    messages=messages,
+                    temperature=temperature,
+                    extra_body=_FRESH_REPLY_BODY,
+                )
+                cached = any(raw.headers.get(name, "").strip().lower() not in ("", "false", "0")
+                             for name in _CACHE_HEADERS)
+                response = raw.parse()
+            else:
+                response = sdk_client.chat.completions.create(
+                    model=model,
+                    messages=messages,
+                    temperature=temperature,
+                )
             usage = getattr(response, "usage", None)
             fields = (("input_tokens", "prompt_tokens"), ("output_tokens", "completion_tokens"),
                       ("total_tokens", "total_tokens"))
@@ -134,6 +159,7 @@ def create_llm_client(
                 response_model=getattr(response, "model", model),
                 usage={key: int(getattr(usage, attr, None) or 0) for key, attr in fields
                        if not reported_usage_only or getattr(usage, attr, None) is not None},
+                cached=cached,
             )
 
         return _openai_call

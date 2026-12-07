@@ -156,6 +156,49 @@ class HiddenBenchMeasurements(unittest.TestCase):
         self.assertEqual(meter.entries[0]["diagnostic"]["cause_type"], "ReadTimeout")
         self.assertNotIn("private timeout detail", meter.journal.read_text())
 
+    def _proxy_meter(self, headers):
+        """Return a meter on the real SDK client, the requests it sent and the open transport."""
+        try:
+            import httpx
+            import openai
+        except ImportError:
+            self.skipTest("The optional provider SDK is not installed")
+        requests = []
+
+        def transport(request):
+            requests.append(json.loads(request.content))
+            return httpx.Response(200, headers=headers, json={
+                "id": f"reply-{len(requests)}", "object": "chat.completion", "model": "m", "created": 0,
+                "choices": [{"index": 0, "finish_reason": "stop",
+                             "message": {"role": "assistant", "content": "private reply"}}],
+            })
+
+        http = httpx.Client(transport=httpx.MockTransport(transport))
+        self.addCleanup(http.close)
+        make_sdk = openai.OpenAI
+        with patch.object(openai, "OpenAI", side_effect=lambda **opts: make_sdk(http_client=http, **opts)):
+            with patch("examples._shared.llm_client.load_dotenv"):
+                client = create_llm_client(api_key="unused", max_retries=0, fresh_replies=True)
+        return self.meter(5, client), requests
+
+    def test_fresh_replies_ask_the_proxy_to_skip_and_not_store_its_cache(self):
+        meter, requests = self._proxy_meter({})
+        self.assertEqual(meter.caller("player", "m", 0.7, "case-1-001")("input"), "private reply")
+        self.assertEqual(requests[0]["cache"], {"no-cache": True, "no-store": True})
+        self.assertEqual(requests[0]["temperature"], 0.7)
+        self.assertEqual((meter.entries[0]["status"], meter.entries[0]["cached"]), ("ok", False))
+
+    def test_cached_reply_stops_without_retry_or_logging_its_text(self):
+        meter, requests = self._proxy_meter({"x-litellm-cache-key": "abc"})
+        with patch("experiments.information_flow.hiddenbench.calls.sleep") as pause:
+            with self.assertRaisesRegex(ProviderCallFailed, "cached reply"):
+                meter.caller("replay", "m", 0.7, "case-2-001")("input")
+        pause.assert_not_called()
+        self.assertEqual(len(requests), 1)
+        entry, = meter.entries
+        self.assertEqual((entry["status"], entry["failure"], entry["cached"]), ("failed", "cached_reply", True))
+        self.assertNotIn("private reply", meter.journal.read_text())
+
     def test_bad_request_keeps_actionable_details_in_manifest_but_not_raw_provider_text(self):
         class BadRequestError(Exception):
             status_code = 400
@@ -223,7 +266,7 @@ class HiddenBenchMeasurements(unittest.TestCase):
                 with self.assertRaises(ProviderCallFailed):
                     main(["capture", "--output-base", str(self.root), "--mode", "kimi", "--max-calls", "10",
                           "--games", "1", "--rounds", "1", "--timeout-seconds", "90", "--timeout-retries", "0"])
-        factory.assert_called_once_with(timeout=90, max_retries=0, reported_usage_only=True)
+        factory.assert_called_once_with(timeout=90, max_retries=0, reported_usage_only=True, fresh_replies=True)
         factory.return_value.assert_called_once()
         self.assertIn("attempt 1/10", err.getvalue())
 

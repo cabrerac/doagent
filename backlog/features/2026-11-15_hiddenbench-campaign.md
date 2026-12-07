@@ -4,7 +4,7 @@ title: "Run the HiddenBench pilot and campaign"
 status: "In Progress"
 priority: "High"
 created: "2026-11-15"
-last_updated: "2026-12-06"
+last_updated: "2026-12-07"
 category: "features"
 related_cips:
 - "0017"
@@ -150,3 +150,17 @@ Measurement waits until that capture is complete and all 72 turns are reviewed.
 The 802-request ceiling in CIP-0017 has not been amended.
 `native.py` is renamed to `native_comparison.py` locally, and `native_usage.md` is removed locally.
 Neither change is committed.
+
+### 2026-12-07: Cached replies invalidate the captures
+
+`hiddenbench_kimi_capture_aa87cd803add4675b8863e0da3c83e9b` saved nine games with 147 attempts.
+Three attempts timed out at 180 seconds and each retry succeeded.
+North Hill and weather games 2 and 3 repeat game 1 exactly, with every call under 0.3 seconds.
+Hiring games 2 and 3 share all prompts and differ only in p1's first vote.
+The proxy served stored replies, so the games are not independent.
+The same problem would make the five identical measurement repeats agree by construction.
+None of the six captures is a pilot outcome, and no turn has been reviewed.
+The six captures used 627 attempts.
+The [replay amendment](../../cip/cip0017_link-questions-two-scenarios.md#frozen-first-hiddenbench-pilot) sets a ceiling of 1,667.
+Live requests now ask for a fresh, unstored reply and a cached reply stops the run.
+Next: pull on the VM, run the two-call check, then capture with `--max-calls 288`.
