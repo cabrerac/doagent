@@ -4,7 +4,7 @@ title: "Run the HiddenBench pilot and campaign"
 status: "In Progress"
 priority: "High"
 created: "2026-11-15"
-last_updated: "2026-12-07"
+last_updated: "2026-12-23"
 category: "features"
 related_cips:
 - "0017"
@@ -164,3 +164,22 @@ The six captures used 627 attempts.
 The [replay amendment](../../cip/cip0017_link-questions-two-scenarios.md#frozen-first-hiddenbench-pilot) sets a ceiling of 1,667.
 Live requests now ask for a fresh, unstored reply and a cached reply stops the run.
 Next: pull on the VM, run the two-call check, then capture with `--max-calls 288`.
+
+### 2026-12-23
+
+The live capture `hiddenbench_kimi_capture_5d7fd7ca5d0f49f58bb6c742f7dd0f05` ran on the VM against the models on Splinter.
+It saved all nine games, three for each of the three pinned cases.
+The capture used 144 of its 233 allowed attempts.
+All 144 calls succeeded on the first try and took between 0.8 and 128.6 seconds.
+Every call in `usage.jsonl` has `cached` set to false.
+The saved files match their hashes, and all 72 discussion turns are different.
+The capture is complete and ready for review.
+An earlier capture, `hiddenbench_kimi_capture_727153fd799947cb92957da0ba68b663`, stopped after 55 attempts and three games when its terminal closed.
+It is kept and is not a pilot outcome.
+The captures have used 826 of the 1,667 attempts.
+Next: review all 72 discussion turns by hand.
+Then run the three-way measurement, the counterfactual withholding replays, and the native comparison.
+Measure on the commit that captured the games.
+Report accuracy, abstentions and cost for each reading.
+Conditional entropy of the cause is not reported here, because a model's vote has no known true cause.
+If the pilot passes its gate, the campaign adds more tasks and a second open model.

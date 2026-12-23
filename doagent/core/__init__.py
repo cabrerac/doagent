@@ -5,6 +5,7 @@ from ._helpers.function_agent import FunctionAgent
 from .adapters import (
     InMemorySharedData,
     FileSharedData,
+    SqliteSharedData,
     NoOpSharedData,
     MongoSharedData,
 )
@@ -36,6 +37,7 @@ __all__ = [
     "FunctionAgent",
     "InMemorySharedData",
     "FileSharedData",
+    "SqliteSharedData",
     "MongoSharedData",
     "NoOpSharedData",
     "PolicyRegistry",

@@ -55,6 +55,14 @@ class _ResolvedRun:
                 raise FileNotFoundError(f"Records directory not found: {records_path}")
             self._adapter = FileSharedData(records_path)
             return self._adapter
+        if storage == "sqlite":
+            sqlite_name = self._metadata.get("sqlite_path", "store.sqlite")
+            db_path = self._output_base / self._run_id / sqlite_name
+            if not db_path.is_file():
+                raise FileNotFoundError(f"SQLite store not found: {db_path}")
+            from ..core.adapters.sqlite import SqliteSharedData
+            self._adapter = SqliteSharedData(db_path)
+            return self._adapter
         if storage == "mongo":
             mongo_uri = self._metadata.get("mongo_uri") or "mongodb://localhost:27017"
             mongo_database = self._metadata.get("mongo_database")
@@ -90,7 +98,9 @@ def resolve_run(
     """Resolve run_id to a read-only run view with inspect(kind).
 
     Reads metadata from output_base/run_id/metadata.json.
-    For file-backed runs, opens the records directory; for mongo-backed runs, connects using metadata mongo_uri and mongo_database.
+    For file-backed runs, opens the records directory.
+    For sqlite-backed runs, opens the store file named in metadata.
+    For mongo-backed runs, connects using metadata mongo_uri and mongo_database.
     Returns an object that supports inspect(kind) like Session.
 
     Raises:

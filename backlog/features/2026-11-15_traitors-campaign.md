@@ -4,7 +4,7 @@ title: "Build Traitors on the store and run its pilot and campaign"
 status: "Ready"
 priority: "High"
 created: "2026-11-15"
-last_updated: "2026-12-05"
+last_updated: "2026-12-23"
 category: "features"
 related_cips:
 - "0017"
@@ -74,3 +74,9 @@ Blocked by the trace export, the decision repeat, and the audience filter.
 The trace export, decision repeat and audience filter are complete.
 The comparison now distinguishes a corrected vote from an arbitrary change of target.
 The environment, licence check, pilot and campaign remain open.
+
+### 2026-12-23
+
+Traitors is confirmed in scope for the paper as the third evaluation pillar.
+It uses ten agents, private traitor-only audience records, and matched counterfactual withholding.
+The immediate next step is the licence check of the published rules and prompts, before the environment is built.

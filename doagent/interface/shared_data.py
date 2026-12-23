@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Iterable, Optional, Protocol
+from typing import Iterable, Optional, Protocol, Tuple
 
 
 from ..records import SimpleRecord
@@ -29,6 +29,24 @@ class SharedDataAdapter(Protocol):
         until: Optional[str] = None,
     ) -> Iterable[SimpleRecord]:
         """Yield records matching a kind with optional filters."""
+
+    def page(
+        self,
+        *,
+        kind: Optional[str] = None,
+        actor: Optional[str] = None,
+        since: Optional[str] = None,
+        until: Optional[str] = None,
+        limit: int = 100,
+        cursor: Optional[str] = None,
+    ) -> Tuple[list[SimpleRecord], Optional[str]]:
+        """Return one page of records and a cursor for the next page.
+
+        Omit kind to page every record in list order.
+        Pass kind to page the records listen would return for the same filters.
+        Pass the returned cursor back to read the next page.
+        A missing cursor means no later record remains.
+        """
 
     def lookup_outcome_by_hash(self, state_hash: str) -> Optional[str]:
         """Return the outcome record id for an already-seen state hash.

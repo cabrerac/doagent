@@ -31,7 +31,7 @@ session = Session.from_config(config)
 # session.run_id → folder output/<run_id>/ with records/ + metadata.json
 ```
 
-`shared_data.type`: `"memory"` (single process), `"file"` (JSONL per kind), `"mongo"` (needs server), `"noop"` (no persist).
+`shared_data.type`: `"memory"` (single process), `"file"` (JSONL per kind, small runs), `"sqlite"` (indexed local store), `"mongo"` (needs server), `"noop"` (no persist).
 
 ---
 

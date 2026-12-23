@@ -40,9 +40,15 @@ All records share a common envelope:
 **Role:** The central agent entity—both the message agents exchange and the unit of agent activity. One per agent per step. Produced for every agent that acts (gridworld, push, etc.).
 
 **Payload:**
-- `local_knowledge` (required): What the agent knows at update time. Scenario-specific structure (e.g. gridworld cells, push observations). Temporal snapshot. May be empty for scenarios without agent-to-agent messaging.
+- `local_knowledge` (required): What the agent was given for this decision.
+  A decision given an observation or explicit inputs stores those values.
+  A decision that reads the store stores an empty mapping, because the shown records already live in the store.
+  Older files may still hold a copy of the shown records here.
+  The slot may be empty.
 - `decision` (required): The agent's choice. Contains:
-  - `request`: Input to the decision (actor, goal, context, inputs)
+  - `request`: Input to the decision (actor, goal, context, inputs).
+    A decision that reads the store keeps an empty inputs mapping.
+    The shown ids are stored in provenance at levels 1 and 2.
   - `response`: Policy output (cleaned of envelope-only provenance/accountability). **Policy contract:** the callable must include **`choice`**, a structured commit to the environment:
     - `choice.status`: `"act"` | `"abstain"` | `"error"`
     - `choice.action`: env primitive when `status == "act"`; otherwise `null` or omitted
@@ -184,10 +190,13 @@ The first environment outcome (before any agent acts) uses the fixed id `"initia
 | **1** | Traceability, accountability | Level 0 + trace + provenance and accountability on envelope |
 | **2** | Interpretability | Level 1 + `decision.explanation` + `decision.response.reasoning` populated |
 
-At Level 0: agent_update has local_knowledge and decision (no explanation, no reasoning, no provenance). Participation
-events (when enabled) are also stored at Level 0 — membership is communication, not interpretability. At Level 1:
-traces are stored and envelope has provenance and accountability (structural metadata). At Level 2: decision also
-includes explanation and reasoning (interpretability content).
+At Level 0: agent_update has local_knowledge and decision (no explanation, no reasoning, no provenance).
+A decision that reads the store keeps neither the shown content nor the shown ids at this level.
+Participation events (when enabled) are also stored at Level 0.
+Membership is communication, not interpretability.
+At Level 1: traces are stored and the envelope has provenance and accountability (structural metadata).
+A decision that reads the store records the shown ids in `derived_from`.
+At Level 2: decision also includes explanation and reasoning (interpretability content).
 
 ---
 

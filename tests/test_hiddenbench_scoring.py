@@ -150,6 +150,23 @@ class AuditTest(unittest.TestCase):
         self.assertEqual(result["readings"]["record_query"]["answer"]["kind"], "unknown")
         self.assertEqual(result["reference"]["value"], ["p2"])
 
+    def test_copied_request_records_stay_readable(self):
+        case = self.north
+        run = play(case.deal)
+        labels = _labels(case, run, {"1:p1": ["river"]})
+        by_id = {record["id"]: record for record in run.records}
+        for record in run.records:
+            if record["kind"] != "agent_update":
+                continue
+            shown = [
+                by_id[record_id]
+                for record_id in record["provenance"]["derived_from"]
+            ]
+            record["payload"]["decision"]["request"]["inputs"] = {"records": shown}
+            record["payload"]["local_knowledge"] = {"records": shown}
+        result = score_game(case, run, _abstain, human_labels=labels)
+        self.assertEqual(result["questions"]["held"]["readings"]["record_query"]["answer"]["kind"], "exact")
+
     def test_case_metadata_replay_votes_and_evaluator_answers_stay_out_of_both_prompts(self):
         case = replace(self.weather, name="DO_NOT_DISCLOSE_METADATA")
         reason = "This is my original private reason."

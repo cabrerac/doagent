@@ -60,6 +60,54 @@ def _decision(record: Dict[str, Any]) -> Dict[str, Any]:
     return decision if isinstance(decision, dict) else {}
 
 
+def _step_input(
+    record: Dict[str, Any],
+    inputs: Any,
+    records: List[Dict[str, Any]],
+) -> Dict[str, Any]:
+    """Return the input shown for one decision step.
+
+    Copied content on the request is kept when it is present.
+    Otherwise the shown records are looked up from the stored ids.
+
+    Args:
+        record:
+            Agent update dict.
+        inputs:
+            Request inputs stored on the decision.
+        records:
+            All records from the same run.
+
+    Returns:
+        The stored inputs, or the looked-up shown records.
+    """
+    if isinstance(inputs, dict) and inputs:
+        return inputs
+    provenance = record.get("provenance") or {}
+    sources = provenance.get("derived_from") if isinstance(provenance, dict) else None
+    if not isinstance(sources, list) or not sources:
+        return inputs if isinstance(inputs, dict) else {}
+    by_id = {
+        item.get("id"): item
+        for item in records
+        if isinstance(item.get("id"), str)
+    }
+    shown = []
+    for record_id in sources:
+        found = by_id.get(record_id)
+        if found is None:
+            continue
+        shown.append({
+            "id": found.get("id"),
+            "actor": found.get("actor"),
+            "kind": found.get("kind"),
+            "timestamp": found.get("timestamp"),
+            "payload": found.get("payload"),
+            "audience": list(found.get("audience") or []),
+        })
+    return {"records": shown}
+
+
 def _round_id(record: Dict[str, Any]) -> Optional[int]:
     """Return the decision round stored on a record.
 
@@ -236,7 +284,7 @@ def decision_steps(
         item: Dict[str, Any] = {
             "step": step,
             "agent": record.get("actor"),
-            "input": inputs if isinstance(inputs, dict) else {},
+            "input": _step_input(record, inputs, native),
             "output": output,
         }
         if level >= 1:

@@ -169,6 +169,22 @@ def _outcomes(case, key, shown):
     return result
 
 
+def _shown_ids(record, decision):
+    """Return the ids of the records shown for one stored decision.
+
+    Older files list those records on the request.
+    Newer files keep the ids on the decision provenance.
+    """
+    inputs = ((decision.get("request") or {}).get("inputs") or {})
+    copied = inputs.get("records") if isinstance(inputs, dict) else None
+    if isinstance(copied, list) and copied:
+        return [item["id"] for item in copied if isinstance(item, dict) and "id" in item]
+    links = (record.get("provenance") or {}).get("derived_from")
+    if isinstance(links, list):
+        return [item for item in links if isinstance(item, str)]
+    return []
+
+
 def _project_records(records):
     """Keep only original game decisions and their game inputs, without nested request copies."""
     decisions = {}
@@ -181,7 +197,7 @@ def _project_records(records):
         if response.get("phase") not in (*_PHASES, "discussion"):
             continue
         decisions[r["id"]] = d
-        permitted.update(s["id"] for s in d["request"]["inputs"]["records"])
+        permitted.update(_shown_ids(r, d))
     inputs = {"observation", "fact", "message"}
     allowed = [r for r in records if r["id"] in decisions or (r["kind"] in inputs and r["id"] in permitted)]
     ids = {r["id"]: f"r{i}" for i, r in enumerate(allowed, 1)}

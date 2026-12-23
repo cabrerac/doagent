@@ -51,6 +51,30 @@ class HiddenProfileParseTests(unittest.TestCase):
                 action = decode(events, "decision_action", event_id=f"vote-{agent_id}")
                 self.assertEqual(action, Answer("exact", (agent_id, "route-hill")))
 
+    def test_copied_decision_inputs_stay_readable(self) -> None:
+        """Read an older session file that still copies the shown records."""
+        with tempfile.TemporaryDirectory() as folder:
+            session = run_session(0, logging_level=1, output_base=folder)
+            document = json.loads(session.records_path.read_text(encoding="utf-8"))
+            by_id = {
+                record["id"]: record
+                for kind in document.values()
+                for record in kind
+            }
+            for update in document["agent_update"]:
+                shown = [
+                    by_id[record_id]
+                    for record_id in update["provenance"]["derived_from"]
+                ]
+                update["payload"]["local_knowledge"] = {"records": shown}
+                update["payload"]["decision"]["request"]["inputs"] = {"records": shown}
+                update["provenance"] = {}
+            copied = Path(folder) / "copied.json"
+            copied.write_text(json.dumps(document), encoding="utf-8")
+            events = parse_doagent(copied)
+        early = decode(events, "fact_access", fact_id="f6", logical_step=0)
+        self.assertEqual(early, Answer("exact", frozenset({"agent-c"})))
+
     def test_session_links_name_the_votes_and_the_chance_change(self) -> None:
         """Read the vote links and the stored chances, and leave gaps when they are absent."""
         rules = run_episode(0).events

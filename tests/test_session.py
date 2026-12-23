@@ -789,6 +789,10 @@ class TestSession(unittest.TestCase):
         agents["a"].decide(round_id=2)
         second = session.inspect("agent_update")[-1]
         self.assertIn(first.id, second.provenance["derived_from"])
+        self.assertEqual(first.payload["local_knowledge"], {})
+        self.assertEqual(first.payload["decision"]["request"]["inputs"], {})
+        self.assertEqual(second.payload["local_knowledge"], {})
+        self.assertNotIn("records", second.payload["decision"]["request"]["inputs"])
 
         agents["a"].decide({"pos": 9}, 3)
         overridden = session.inspect("agent_update")[-1]
@@ -816,6 +820,8 @@ class TestSession(unittest.TestCase):
         decision = session.inspect("agent_update")[-1]
         self.assertEqual(decision.provenance, {})
         self.assertEqual(decision.audience, ["a"])
+        self.assertEqual(decision.payload["local_knowledge"], {})
+        self.assertEqual(decision.payload["decision"]["request"]["inputs"], {})
 
     def test_repeat_withholds_one_record_and_links_the_original(self):
         from doagent.core import PolicyRegistry, new_record
@@ -908,6 +914,39 @@ class TestSession(unittest.TestCase):
         )
         with self.assertRaises(ValueError):
             session.decision_context("a", last_n=-1)
+
+    def test_store_input_gives_the_policy_a_copy_and_does_not_nest(self):
+        from doagent.core import PolicyRegistry
+
+        session = Session(InMemorySharedData())
+        env = session.wrap_env(StubEnv(["a"]), env_actor="test_env")
+        env.reset(seed=1)
+        registry = PolicyRegistry()
+
+        def mutating(params):
+            def decide(request):
+                records = request["inputs"]["records"]
+                records[0]["payload"]["changed"] = True
+                return {"choice": {"status": "act", "action": 0}}
+            return decide
+
+        registry.register("mutating", mutating)
+        agents = session.create_agents(
+            [{"id": "a", "policy": {"name": "mutating", "params": {}}}],
+            registry,
+        )
+        sizes = []
+        for round_id in range(1, 5):
+            agents["a"].decide(round_id=round_id)
+            env.step({"a": 0})
+            decision = session.inspect("agent_update")[-1]
+            sizes.append(len(json.dumps(decision.payload)))
+            stored = session.shared_data.read(decision.provenance["derived_from"][0])
+            self.assertNotIn("changed", stored.payload)
+        self.assertLess(max(sizes) - min(sizes), 200)
+        later = session.inspect("agent_update")[-1]
+        self.assertEqual(later.payload["local_knowledge"], {})
+        self.assertTrue(later.provenance["derived_from"])
 
 
 if __name__ == "__main__":

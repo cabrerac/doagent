@@ -126,3 +126,51 @@ class TestDecisionSteps(unittest.TestCase):
     def test_unknown_level_is_rejected(self):
         with self.assertRaises(ValueError):
             decision_steps([], level=3)
+
+    def test_shown_records_are_looked_up_from_ids(self):
+        records = [
+            {
+                "id": "obs1",
+                "actor": "env",
+                "kind": "observation",
+                "timestamp": "t0",
+                "payload": {"observation": {"pos": 1}},
+                "audience": ["solver"],
+            },
+            {
+                "id": "u1",
+                "actor": "solver",
+                "kind": "agent_update",
+                "payload": {
+                    "decision": {
+                        "request": {"context": {"round": 1}, "inputs": {}},
+                        "response": {"choice": {"action": 0, "status": "act"}},
+                    }
+                },
+                "provenance": {"derived_from": ["obs1"]},
+            },
+        ]
+        steps = decision_steps(records, level=0)
+        self.assertEqual(steps[0]["input"]["records"][0]["id"], "obs1")
+        self.assertEqual(steps[0]["input"]["records"][0]["payload"]["observation"]["pos"], 1)
+
+    def test_copied_request_inputs_stay_readable(self):
+        records = [
+            {
+                "id": "u1",
+                "actor": "solver",
+                "kind": "agent_update",
+                "payload": {
+                    "decision": {
+                        "request": {
+                            "context": {"round": 1},
+                            "inputs": {"records": [{"id": "obs1", "kind": "observation"}]},
+                        },
+                        "response": {"choice": {"action": 0, "status": "act"}},
+                    }
+                },
+                "provenance": {"derived_from": ["obs1"]},
+            }
+        ]
+        steps = decision_steps(records, level=0)
+        self.assertEqual(steps[0]["input"]["records"][0]["id"], "obs1")

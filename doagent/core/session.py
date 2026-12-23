@@ -43,10 +43,11 @@ def _create_run_folders_and_metadata(
     records_dir_name: str = "records",
     mongo_uri: Optional[str] = None,
 ) -> tuple[str, Path, Optional[Path]]:
-    """Create output_base/run_id/, a records subfolder, and metadata.json.
+    """Create output_base/run_id/ and metadata.json.
 
-    The records subfolder is only created for file storage.
-    Returns the run_id, the run path, and the records path if there is one.
+    File storage also creates a records subfolder.
+    SQLite storage names a store file in that run folder.
+    Returns the run_id, the run path, and the records path or store path if there is one.
     """
     output_base = Path(output_base)
     run_id = f"{scenario_name}_run_{datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S')}_{uuid4().hex[:8]}"
@@ -64,6 +65,9 @@ def _create_run_folders_and_metadata(
         records_path = run_path / records_dir_name
         records_path.mkdir(parents=True, exist_ok=True)
         metadata["records_dir"] = records_dir_name
+    elif storage_type == "sqlite":
+        records_path = run_path / "store.sqlite"
+        metadata["sqlite_path"] = "store.sqlite"
     elif storage_type == "mongo":
         metadata["mongo_uri"] = mongo_uri or "mongodb://localhost:27017"
         metadata["mongo_database"] = run_id
@@ -254,7 +258,9 @@ class SessionAgent:
 
         Pass an observation or inputs to keep the previous behaviour.
         Call decide with only a round to read the records this agent may see.
-        The library records the ids of those records.
+        The policy receives a copy of those records.
+        At logging levels 1 and 2 the library records the ids of those records.
+        The stored decision does not keep a copy of their content.
         The decision itself is readable only by this agent.
         A response that carries a message stores that message for its recipients.
 
@@ -312,8 +318,13 @@ class SessionAgent:
             if k not in ("provenance", "accountability")
         }
         request_clean = {k: v for k, v in request.items() if k != "tools"}
+        if shown_ids is not None:
+            request_clean = dict(request_clean)
+            request_clean["inputs"] = {}
+            local_knowledge: Dict[str, Any] = {}
+        else:
+            local_knowledge = request_inputs
         decision = {"request": request_clean, "response": response_clean}
-        local_knowledge = request_inputs
 
         record_id = self._record_writer.on_agent_decide(
             agent_id=self._agent_id,
@@ -629,10 +640,14 @@ class Session:
         """Flush buffered shared data if the adapter supports it.
 
         File storage writes its JSONL files once here.
+        SQLite storage closes its database connection here.
         """
         flush = getattr(self._shared_data, "flush", None)
         if callable(flush):
             flush()
+        close = getattr(self._shared_data, "close", None)
+        if callable(close):
+            close()
 
     def __enter__(self) -> "Session":
         """Return this session for a with-block.
@@ -686,12 +701,13 @@ class Session:
         Adapter construction stays internal.
         Every config key is optional:
 
-        - shared_data: {"type": "memory"|"file"|"mongo"|"noop"}.
+        - shared_data: {"type": "memory"|"file"|"sqlite"|"mongo"|"noop"}.
           File storage takes "path" or a scenario_name.
+          SQLite storage takes "path" or a scenario_name.
           Mongo storage takes "uri" or "mongo_uri".
           Add a scenario_name to have the run_id and metadata.json created.
         - scenario_name: str, for example "gridworld" or "push".
-          With file or mongo storage, this creates the run_id, the output folder, and metadata.json.
+          With file, sqlite, or mongo storage, this creates the run_id, the output folder, and metadata.json.
         - output_base: str, default "./output".
           Base directory for run folders when scenario_name is set.
         - run_config: {"logging_level": 0|1|2}.
@@ -704,7 +720,7 @@ class Session:
         - hub_id: str, default "hub".
         - state_hash_fn: callable for deduplication, default default_state_hash.
         """
-        from .adapters import InMemorySharedData, FileSharedData, NoOpSharedData
+        from .adapters import InMemorySharedData, FileSharedData, NoOpSharedData, SqliteSharedData
 
         sd_cfg = config.get("shared_data") or {}
         sd_type = (sd_cfg.get("type") or "memory").lower()
@@ -730,6 +746,21 @@ class Session:
                         "shared_data.type 'file' requires either shared_data.path or scenario_name in config"
                     )
                 shared_data = FileSharedData(path)
+        elif sd_type == "sqlite":
+            if scenario_name:
+                _run_id, _run_path, db_path = _create_run_folders_and_metadata(
+                    output_base, scenario_name, storage_type="sqlite"
+                )
+                run_id = _run_id
+                run_path = str(_run_path)
+                shared_data = SqliteSharedData(db_path)
+            else:
+                path = sd_cfg.get("path")
+                if not path:
+                    raise ValueError(
+                        "shared_data.type 'sqlite' requires either shared_data.path or scenario_name in config"
+                    )
+                shared_data = SqliteSharedData(path)
         elif sd_type == "mongo":
             if scenario_name:
                 mongo_uri = sd_cfg.get("uri") or sd_cfg.get("mongo_uri") or "mongodb://localhost:27017"
@@ -783,7 +814,7 @@ class Session:
             shared_data = NoOpSharedData()
         else:
             raise ValueError(
-                f"shared_data.type must be 'memory', 'file', 'mongo', or 'noop'; got {sd_type!r}"
+                f"shared_data.type must be 'memory', 'file', 'sqlite', 'mongo', or 'noop'; got {sd_type!r}"
             )
 
         rc_cfg = config.get("run_config") or {}
@@ -1121,6 +1152,84 @@ class Session:
         )
         return self._records_visible_to(agent_id, all_records)
 
+    def visible_page(
+        self,
+        agent_id: str,
+        *,
+        kind: Optional[str] = None,
+        limit: int = 100,
+        cursor: Optional[str] = None,
+    ) -> tuple[List[SimpleRecord], Optional[str]]:
+        """Return one page of the records one agent may read.
+
+        Topology and audience rules apply before the page is filled.
+        A page is shorter than limit only when no more visible records exist.
+        Pass the returned cursor back to read the next page.
+        A missing cursor means no later visible record remains.
+
+        Args:
+            agent_id: Id of the agent that reads.
+            kind: Record kind to select.
+                Omit it to read every kind.
+            limit: Maximum number of visible records in the page.
+            cursor: Cursor from the previous page.
+                Omit it to start at the first visible record.
+
+        Returns:
+            The page, and the next cursor.
+
+        Raises:
+            ValueError: If limit or cursor is not valid.
+        """
+        from .adapters._page import check_limit
+
+        check_limit(limit)
+        adapter_cursor, skip = _decode_visible_cursor(cursor)
+        collected: List[SimpleRecord] = []
+        while True:
+            batch, next_adapter = self._shared_data.page(
+                kind=kind, limit=limit, cursor=adapter_cursor,
+            )
+            visible_offsets = [
+                offset
+                for offset, record in enumerate(batch)
+                if offset >= skip and self._records_visible_to(agent_id, [record])
+            ]
+            for offset in visible_offsets:
+                collected.append(batch[offset])
+                if len(collected) == limit:
+                    resume_skip = offset + 1
+                    if self._has_visible_after(
+                        agent_id, kind, limit, adapter_cursor, resume_skip, batch, next_adapter,
+                    ):
+                        return collected, _encode_visible_cursor(adapter_cursor, resume_skip)
+                    return collected, None
+            if next_adapter is None:
+                return collected, None
+            adapter_cursor = next_adapter
+            skip = 0
+
+    def _has_visible_after(
+        self,
+        agent_id: str,
+        kind: Optional[str],
+        limit: int,
+        adapter_cursor: Optional[str],
+        skip: int,
+        batch: List[SimpleRecord],
+        next_adapter: Optional[str],
+    ) -> bool:
+        """Return whether a later visible record remains after this page."""
+        for record in batch[skip:]:
+            if self._records_visible_to(agent_id, [record]):
+                return True
+        cursor = next_adapter
+        while cursor is not None:
+            later, cursor = self._shared_data.page(kind=kind, limit=limit, cursor=cursor)
+            if any(self._records_visible_to(agent_id, [record]) for record in later):
+                return True
+        return False
+
     def _records_visible_to(
         self,
         agent_id: str,
@@ -1192,14 +1301,50 @@ class Session:
         return self._topology
 
 
+def _encode_visible_cursor(adapter_cursor: Optional[str], skip: int) -> str:
+    """Return an opaque cursor for the next visible page."""
+    import base64
+
+    payload = json.dumps(
+        {"c": adapter_cursor, "s": skip},
+        separators=(",", ":"),
+    ).encode("ascii")
+    return base64.urlsafe_b64encode(payload).decode("ascii")
+
+
+def _decode_visible_cursor(cursor: Optional[str]) -> tuple[Optional[str], int]:
+    """Return the adapter cursor and skip count stored for a visible page.
+
+    Raises:
+        ValueError: If the cursor is not a cursor this session returned.
+    """
+    import base64
+
+    if cursor is None:
+        return None, 0
+    if not isinstance(cursor, str) or not cursor:
+        raise ValueError("cursor is not valid")
+    try:
+        payload = json.loads(base64.urlsafe_b64decode(cursor.encode("ascii")))
+        adapter_cursor = payload["c"]
+        skip = payload["s"]
+    except (KeyError, TypeError, ValueError, json.JSONDecodeError) as exc:
+        raise ValueError("cursor is not valid") from exc
+    if adapter_cursor is not None and not isinstance(adapter_cursor, str):
+        raise ValueError("cursor is not valid")
+    if isinstance(skip, bool) or not isinstance(skip, int) or skip < 0:
+        raise ValueError("cursor is not valid")
+    return adapter_cursor, skip
+
+
 def _record_view(record: SimpleRecord) -> Dict[str, Any]:
-    """Return the fields of a record that a policy may read."""
+    """Return a copy of the fields of a record that a policy may read."""
     return {
         "id": record.id,
         "actor": record.actor,
         "kind": record.kind,
         "timestamp": record.timestamp,
-        "payload": record.payload,
+        "payload": _serializable(record.payload),
         "audience": list(record.audience),
     }
 

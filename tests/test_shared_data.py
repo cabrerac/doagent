@@ -4,6 +4,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from doagent.core import FileSharedData, InMemorySharedData, new_record
 from doagent.records import SimpleRecord
@@ -137,6 +138,37 @@ class TestSharedData(unittest.TestCase):
             record = FileSharedData(temp_dir).read("r1")
             self.assertIsNotNone(record)
             self.assertEqual(record.audience, [])
+
+    def test_interrupted_flush_leaves_previous_kind_files(self) -> None:
+        """A failed replace keeps the kind files written by the last flush."""
+        with tempfile.TemporaryDirectory() as temp_dir:
+            adapter = FileSharedData(temp_dir)
+            first = new_record(actor="agent-1", kind="note", payload={"n": 1})
+            adapter.write(first)
+            adapter.flush()
+            path = Path(temp_dir) / "note.jsonl"
+            previous = path.read_text(encoding="utf-8")
+            adapter.write(new_record(actor="agent-1", kind="note", payload={"n": 2}))
+            with patch("os.replace", side_effect=OSError("interrupted")):
+                with self.assertRaises(OSError):
+                    adapter.flush()
+            self.assertEqual(path.read_text(encoding="utf-8"), previous)
+            self.assertFalse((Path(temp_dir) / "note.jsonl.tmp").exists())
+
+    def test_concurrent_file_writers_keep_every_record(self) -> None:
+        """Two adapters sharing a directory keep both writers' records."""
+        with tempfile.TemporaryDirectory() as temp_dir:
+            first_writer = FileSharedData(temp_dir)
+            second_writer = FileSharedData(temp_dir)
+            first = new_record(actor="agent-1", kind="note", payload={"n": 1})
+            second = new_record(actor="agent-2", kind="note", payload={"n": 2})
+            first_writer.write(first)
+            second_writer.write(second)
+            first_writer.flush()
+            second_writer.flush()
+            reloaded = FileSharedData(temp_dir)
+            ids = {record.id for record in reloaded.list()}
+            self.assertEqual(ids, {first.id, second.id})
 
 
 if __name__ == "__main__":

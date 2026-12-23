@@ -2,7 +2,7 @@
 author: "Christian Cabrera"
 created: "2026-11-15"
 id: "0017"
-last_updated: "2026-12-07"
+last_updated: "2026-12-23"
 status: "In Progress"
 compressed: false
 related_requirements:
@@ -85,6 +85,15 @@ The open measurement is the cross-agent chain, answered by lookup, on runs long 
 ## Detailed Description
 
 ### Claim
+
+What an architecture records while agents run decides which questions about that run can be answered later, and at what cost.
+This is the claim of the whole paper.
+The scripted game, HiddenBench, Traitors and the scale benchmark of CIP-0018 each test one part of it.
+
+Geradts (arXiv 2612.35142) already formalises when surviving records cannot identify an origin.
+That work is theoretical and names an empirical demonstration as its most important next step.
+This study does not claim the formal result.
+It contributes the demonstration on running systems and the records an architecture needs to keep.
 
 When the store records which inputs a voter was shown, the auditor can look up those links.
 Full prompt traces may support the same answer by reconstruction, by a model or by code.
@@ -254,6 +263,16 @@ Its questions already have exact answers.
 This checks that the new links are right before any model is involved.
 The existing information-theoretic scores stay with CIP-0015 and are not recomputed here.
 
+The scripted game also supplies the identical-records test.
+Build two runs whose true origins differ and whose records are identical under a reduced recording policy.
+Then add one kind of record at a time and report which one separates the two runs.
+The rules of the game give the true origin, so the answer is exact.
+If no such pair exists for a recording policy, report that instead.
+
+Conditional entropy of the cause given the recorded view is reported for the scripted game only.
+A model's vote has no known true cause, so the same quantity has no reference on HiddenBench or Traitors.
+Those studies report accuracy, abstentions and cost for each reading.
+
 A pilot runs the three fixed HiddenBench tasks with Kimi, with independent games for each task.
 The first live HiddenBench pilot follows the protocol below, fixed on 2026-12-05 before collection.
 Check that the reference answers can be verified and each comparison has enough observations to interpret.
@@ -329,6 +348,15 @@ That is 627 spent, 4 for the check, 288 for the capture, 700 for measurement and
 The capture allowance covers one retry for each of the 144 turns.
 The measurement allowance is 609 planned calls plus room for retries.
 No sample size, prompt, temperature, scoring rule, review rule or stopping criterion changes.
+
+#### HiddenBench campaign after the pilot
+
+Three tasks, three games per task and one model make a feasibility check, not the paper's main evidence.
+If the pilot passes its gate, the campaign uses more tasks and a second open model.
+The university proxy listed `zai-org/GLM-5.3` and `Qwen/Qwen3.8-27B-FP8` on 2026-12-23.
+Choose the second model, the tasks, the number of games and the call budget before the campaign starts.
+Record the campaign and the Traitors runs with the storage format settled in CIP-0018, so that their recording costs can be compared.
+The pilot is measured on the commit that captured it.
 
 Traitors gets its own pilot after the HiddenBench pilot, at the published size of ten agents.
 A published run of that game uses about 500,000 tokens.
@@ -413,6 +441,7 @@ The library tasks that these depend on are listed in CIP-0016.
 - [x] Scripted Hidden Profile rerun through the store
 - [x] Model caller, trace export, and judge
 - [x] Three HiddenBench cases, focal questions and dataset revision selected
+- [ ] Identical-records test on the scripted game
 - [ ] HiddenBench pilot and gate
 - [ ] HiddenBench campaign
 - [ ] Traitors environment
@@ -431,6 +460,7 @@ The library tasks that these depend on are listed in CIP-0016.
 - [TraceElephant, ACL 2026](https://aclanthology.org/2026.acl-long.912/): retain full inputs for a fair trace comparison.
 - [AgentTrace](https://arxiv.org/abs/2603.14688): software can reconstruct links from execution logs.
 - [Controlled Tests of Linguistic Effects in LLM Social-Deduction Agents](https://arxiv.org/abs/2611.09768): compare modified replays with unchanged, resampled controls.
+- [When Agent Records Cannot Identify an Origin](https://arxiv.org/abs/2612.35142): the formal account of non-identifiable origins.
 - Auditable Agents, arXiv 2604.05485.
 - TriEx, arXiv 2604.20043.
 - `experiments/information_flow/hidden_profile/`, the calibration game.
@@ -495,3 +525,11 @@ Measurement stays blocked until the capture is complete and the 72 discussion tu
 A nine-game capture completed, but the proxy replayed stored replies for identical prompts.
 The replay amendment above withdraws all six captures as outcomes and raises the ceiling to 1,667 attempts.
 The live client now requests fresh replies and stops on a cached reply.
+
+### 2026-12-23
+
+The paper keeps four studies: the scripted game, HiddenBench, Traitors and the scale benchmark.
+The claim is stated for all four and positioned against Geradts.
+The identical-records test is added to the scripted game.
+Entropy is limited to the scripted game.
+The frozen HiddenBench pilot protocol is unchanged.

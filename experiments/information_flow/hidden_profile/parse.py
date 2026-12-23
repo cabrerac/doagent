@@ -46,7 +46,7 @@ def parse_doagent(records_path: str | Path) -> tuple[ExecutionEvent, ...]:
         raise ValueError("the session file has no outcome records")
     first_round = int(outcomes[0]["payload"]["round"])
     dealt = {
-        record["actor"]: _dealt_ids(_observation(record))
+        record["actor"]: _dealt_ids(_observation(record, document))
         for record in updates
         if _round_of(record) == first_round
     }
@@ -473,8 +473,15 @@ def _splice_session(
     )
 
 
-def _observation(record: Mapping[str, object]) -> Mapping[str, object]:
-    """Return the observation stored on one agent update."""
+def _observation(
+    record: Mapping[str, object],
+    document: Mapping[str, object] | None = None,
+) -> Mapping[str, object]:
+    """Return the observation stored on one agent update.
+
+    Older files keep the observation on the decision.
+    Newer files look it up from the shown ids, or from the observation records.
+    """
     payload = record.get("payload")
     if not isinstance(payload, Mapping):
         return {}
@@ -485,7 +492,21 @@ def _observation(record: Mapping[str, object]) -> Mapping[str, object]:
         found = _observation_from_records(knowledge.get("records"))
         if found:
             return found
-    return {}
+    decision = payload.get("decision")
+    if isinstance(decision, Mapping):
+        request = decision.get("request")
+        if isinstance(request, Mapping):
+            inputs = request.get("inputs")
+            if isinstance(inputs, Mapping):
+                found = _observation_from_records(inputs.get("records"))
+                if found:
+                    return found
+    if document is None:
+        return {}
+    found = _observation_from_records(_shown_records(record, document))
+    if found:
+        return found
+    return _observation_for_actor(record, document)
 
 
 def _observation_from_records(records: object) -> Mapping[str, object]:
@@ -510,6 +531,65 @@ def _observation_from_records(records: object) -> Mapping[str, object]:
         if isinstance(observation, Mapping):
             found = observation
     return found
+
+
+def _shown_records(
+    record: Mapping[str, object],
+    document: Mapping[str, object],
+) -> tuple[Mapping[str, object], ...]:
+    """Return the stored records named by one decision's shown ids."""
+    provenance = record.get("provenance")
+    if not isinstance(provenance, Mapping):
+        return ()
+    links = provenance.get("derived_from")
+    if not isinstance(links, Sequence) or isinstance(links, (str, bytes)):
+        return ()
+    by_id = {
+        str(item["id"]): item
+        for kind in ("observation", "fact", "message", "agent_update", "outcome", "trace")
+        for item in _records(document, kind)
+        if isinstance(item, Mapping) and item.get("id") is not None
+    }
+    found = []
+    for record_id in links:
+        item = by_id.get(str(record_id))
+        if isinstance(item, Mapping):
+            found.append(item)
+    return tuple(found)
+
+
+def _observation_for_actor(
+    record: Mapping[str, object],
+    document: Mapping[str, object],
+) -> Mapping[str, object]:
+    """Return the latest observation written for this actor before the decision."""
+    actor = record.get("actor")
+    round_id = _round_of(record)
+    if not isinstance(actor, str) or round_id is None:
+        return {}
+    chosen: Mapping[str, object] = {}
+    chosen_round = -1
+    for item in _records(document, "observation"):
+        if not isinstance(item, Mapping):
+            continue
+        audience = item.get("audience")
+        if not isinstance(audience, Sequence) or isinstance(audience, (str, bytes)):
+            continue
+        if actor not in audience:
+            continue
+        payload = item.get("payload")
+        if not isinstance(payload, Mapping):
+            continue
+        item_round = payload.get("round")
+        observation = payload.get("observation")
+        if isinstance(item_round, bool) or not isinstance(item_round, int):
+            continue
+        if item_round >= round_id or item_round < chosen_round:
+            continue
+        if isinstance(observation, Mapping):
+            chosen = observation
+            chosen_round = item_round
+    return chosen
 
 
 def _round_of(record: Mapping[str, object]) -> int | None:
@@ -682,7 +762,7 @@ def _vote_notes(
         if update is None:
             continue
         agent_id = update.get("actor")
-        note = _note_from_observation(_observation(update))
+        note = _note_from_observation(_observation(update, document))
         if not isinstance(agent_id, str) or not agent_id or note is None:
             continue
         if agent_id in notes:

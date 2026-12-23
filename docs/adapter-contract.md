@@ -35,6 +35,7 @@ All adapters store records in **one collection per record kind** (`agent_update`
 |---------|-------------|
 | **InMemorySharedData** | `Dict[kind, Dict[id, SimpleRecord]]` — one nested dict per kind |
 | **FileSharedData** | `<directory>/<kind>.jsonl` — one JSONL file per kind |
+| **SqliteSharedData** | One SQLite database, one row per record |
 | **MongoSharedData** | One MongoDB collection per kind |
 
 **Design alternative considered:** Single flat store (one dict / one file / one collection for all records). This was the original design. Rejected because it makes kind-scoped queries (`listen`) O(n) over all records, and does not scale when different kinds have different query patterns and indexes.
@@ -82,24 +83,36 @@ Adapters that do not implement `lookup_outcome_by_hash` / `index_outcome` return
 
 ### 4.2 File-Based (`FileSharedData`)
 
+- **Scope:** Small runs. The adapter keeps every record in memory and writes the kind files on flush.
 - **Layout:** One `<kind>.jsonl` file per kind inside a directory.
-- **Write:** Append to `<kind>.jsonl`.
-- **Listen:** Read only `<kind>.jsonl` — no scanning of other files.
-- **List:** Merge all `*.jsonl` files, sort by timestamp.
-- **Read:** Scan all files until the id is found.
+- **Write:** Keep the record in memory until flush.
+- **Flush:** Write each kind file to a temporary file and replace the target.
+- **Listen:** Filter the in-memory collection for that kind.
+- **List:** Return records in insertion order.
+- **Read:** Look up the id in memory.
 - **Dedup index:** In-memory `Dict[str, str]` for the adapter's lifetime.
 
 **Design alternative considered:** Single `records.jsonl` file. This was the original design. Rejected to align with the collection-per-kind model and to make `listen()` efficient without scanning unrelated records.
 
-### 4.3 MongoDB (`MongoSharedData`)
+### 4.3 SQLite (`SqliteSharedData`)
+
+- **Layout:** One SQLite database file. Each record is one row.
+- **Write:** Insert the row and its provenance links at once.
+- **Listen:** Query by kind, actor, and timestamp.
+- **List:** Return records in insertion order.
+- **Read:** Look up the id through the unique id index.
+- **Memory:** The adapter does not keep a copy of stored records.
+- **Dependency:** Python standard library `sqlite3`.
+
+### 4.4 MongoDB (`MongoSharedData`)
 
 - **Layout:** One MongoDB collection per kind (`agent_update`, `outcome`, `trace`).
 - **Dedup index:** `_state_index` collection with `state_hash` → `outcome_id` documents.
-- **Indexes:** `ensure_indexes()` creates recommended indexes (`_record_id` unique, `actor`, `timestamp`, `state_hash` unique).
+- **Indexes:** `ensure_indexes()` creates indexes for every record kind present. Each kind gets `_record_id` unique, `actor`, `timestamp`, and a compound index on `(actor, timestamp)`.
 - **Dependency:** Requires `pymongo` (optional; import guarded by try/except).
 - **Listen filters:** Translated to native MongoDB queries for efficient server-side filtering.
 
-### 4.4 Streams (Kafka, Redis Streams)
+### 4.5 Streams (Kafka, Redis Streams)
 
 - Records: published to a topic/stream.
 - Dedup index: medium-specific. Options:

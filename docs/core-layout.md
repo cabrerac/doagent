@@ -10,7 +10,7 @@ This document describes the layout of `doagent/core/` and the role of each part.
 |------|---------|
 | **session.py** | `Session`, `SessionAgent`, `WrappedEnv` — main API. |
 | **run_config.py** | `RunConfig`, logging-level helpers. |
-| **adapters/** | Storage backends: `InMemorySharedData`, `FileSharedData`, `MongoSharedData`, `NoOpSharedData`. |
+| **adapters/** | Storage backends: `InMemorySharedData`, `FileSharedData`, `SqliteSharedData`, `MongoSharedData`, `NoOpSharedData`. |
 | **topology/** | `Topology`, `TopologyConfig`, `RoutingDecision`, `select_routing`. |
 | **participation/** | `ParticipationRecord`, `ParticipationRegistry`, `InMemoryParticipationRegistry`. |
 

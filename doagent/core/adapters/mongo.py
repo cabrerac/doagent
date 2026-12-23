@@ -16,10 +16,11 @@ Usage:
 from __future__ import annotations
 
 from dataclasses import asdict
-from typing import Any, Dict, Iterable, List, Optional
+from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from ...interface.shared_data import SharedDataAdapter
 from ...records import SimpleRecord
+from ._page import page_records
 
 _STATE_INDEX_COLLECTION = "_state_index"
 
@@ -35,25 +36,51 @@ class MongoSharedData(SharedDataAdapter):
         """Initialise with a pymongo Database instance.
 
         Args:
-            db: A ``pymongo.database.Database`` object.
+            db:
+                A pymongo Database object.
                 The adapter creates collections on first write.
         """
         self._db = db
+        self._id_to_kind: Dict[str, str] = {}
 
     def write(self, record: SimpleRecord) -> None:
-        """Insert a record into its kind's collection."""
+        """Insert a record into its kind's collection.
+
+        Args:
+            record:
+                Record to persist.
+        """
         collection = self._db[record.kind]
         doc = asdict(record)
         doc["_record_id"] = doc["id"]
         collection.insert_one(doc)
+        self._id_to_kind[record.id] = record.kind
 
     def read(self, record_id: str) -> Optional[SimpleRecord]:
-        """Return a record by id, scanning all collections."""
+        """Return a record by id.
+
+        A known id is read from its kind collection.
+        That lookup uses the _record_id index when the index exists.
+        An unknown id is searched across kind collections.
+
+        Args:
+            record_id:
+                Record id to look up.
+
+        Returns:
+            The record, or None if it is not stored.
+        """
+        kind = self._id_to_kind.get(record_id)
+        if kind is not None:
+            doc = self._db[kind].find_one({"_record_id": record_id})
+            if doc is not None:
+                return self._doc_to_record(doc)
         for name in self._db.list_collection_names():
             if name.startswith("_"):
                 continue
             doc = self._db[name].find_one({"_record_id": record_id})
             if doc is not None:
+                self._id_to_kind[record_id] = name
                 return self._doc_to_record(doc)
         return None
 
@@ -93,6 +120,29 @@ class MongoSharedData(SharedDataAdapter):
             for doc in self._db[kind].find(query)
         ]
 
+    def page(
+        self,
+        *,
+        kind: Optional[str] = None,
+        actor: Optional[str] = None,
+        since: Optional[str] = None,
+        until: Optional[str] = None,
+        limit: int = 100,
+        cursor: Optional[str] = None,
+    ) -> Tuple[list[SimpleRecord], Optional[str]]:
+        """Return one page of records and a cursor for the next page."""
+        if kind is None:
+            records = list(self.list())
+            if actor is not None:
+                records = [record for record in records if record.actor == actor]
+            if since is not None:
+                records = [record for record in records if record.timestamp >= since]
+            if until is not None:
+                records = [record for record in records if record.timestamp <= until]
+        else:
+            records = list(self.listen(kind, actor=actor, since=since, until=until))
+        return page_records(records, limit=limit, cursor=cursor)
+
     def lookup_outcome_by_hash(self, state_hash: str) -> Optional[str]:
         """Return outcome id for an already-seen state hash, or None."""
         doc = self._db[_STATE_INDEX_COLLECTION].find_one(
@@ -111,16 +161,20 @@ class MongoSharedData(SharedDataAdapter):
         )
 
     def ensure_indexes(self) -> None:
-        """Create recommended MongoDB indexes for query performance.
+        """Create indexes for every record kind present in the database.
 
-        Call once after creating the adapter to ensure fast lookups.
-        Not called automatically to avoid index creation on every instantiation.
+        Call once after writes, or after opening an existing database.
+        This method is not called automatically.
+        Each kind collection gets a unique _record_id index, actor and timestamp indexes, and a compound index on actor and timestamp.
         """
-        for kind in ("agent_update", "outcome", "trace"):
-            col = self._db[kind]
+        for name in self._db.list_collection_names():
+            if name.startswith("_"):
+                continue
+            col = self._db[name]
             col.create_index("_record_id", unique=True, sparse=True)
             col.create_index("actor")
             col.create_index("timestamp")
+            col.create_index([("actor", 1), ("timestamp", 1)])
         self._db[_STATE_INDEX_COLLECTION].create_index(
             "state_hash", unique=True,
         )

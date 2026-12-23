@@ -52,6 +52,18 @@ class TestMongoSharedData(unittest.TestCase):
         self.assertEqual(len(records), 1)
         self.assertEqual(records[0].id, note.id)
 
+    def test_page_covers_listen_without_gaps(self):
+        notes = [
+            new_record(actor="agent-1", kind="note", payload={"n": index})
+            for index in range(3)
+        ]
+        for note in notes:
+            self.adapter.write(note)
+        first, cursor = self.adapter.page(kind="note", limit=2)
+        second, cursor = self.adapter.page(kind="note", limit=2, cursor=cursor)
+        self.assertEqual(first + second, list(self.adapter.listen("note")))
+        self.assertIsNone(cursor)
+
     def test_listen_filters_by_actor(self):
         r1 = new_record(actor="agent-1", kind="note", payload={"n": 1})
         r2 = new_record(actor="agent-2", kind="note", payload={"n": 2})
@@ -86,6 +98,21 @@ class TestMongoSharedData(unittest.TestCase):
 
     def test_ensure_indexes_no_error(self):
         self.adapter.ensure_indexes()
+
+    def test_ensure_indexes_covers_every_kind_present(self):
+        note = new_record(actor="agent-1", kind="note", payload={"n": 1})
+        task = new_record(actor="agent-2", kind="task", payload={"n": 2})
+        self.adapter.write(note)
+        self.adapter.write(task)
+        self.adapter.ensure_indexes()
+        for kind in ("note", "task"):
+            info = self.db[kind].index_information()
+            keys = [tuple(tuple(pair) for pair in spec["key"]) for spec in info.values()]
+            self.assertIn((("_record_id", 1),), keys)
+            self.assertIn((("actor", 1), ("timestamp", 1)), keys)
+        fetched = self.adapter.read(note.id)
+        self.assertIsNotNone(fetched)
+        self.assertEqual(fetched.id, note.id)
 
     def test_read_unknown_id_returns_none(self):
         self.assertIsNone(self.adapter.read("nonexistent"))

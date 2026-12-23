@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
-from typing import Dict, Iterable, Optional
+from typing import Dict, Iterable, Optional, Tuple
 
 from ...interface.shared_data import SharedDataAdapter
 from ...records import SimpleRecord
+from ._page import page_records
 
 
 class InMemorySharedData(SharedDataAdapter):
@@ -70,6 +71,29 @@ class InMemorySharedData(SharedDataAdapter):
             records = [r for r in records if r.timestamp <= until]
 
         return records
+
+    def page(
+        self,
+        *,
+        kind: Optional[str] = None,
+        actor: Optional[str] = None,
+        since: Optional[str] = None,
+        until: Optional[str] = None,
+        limit: int = 100,
+        cursor: Optional[str] = None,
+    ) -> Tuple[list[SimpleRecord], Optional[str]]:
+        """Return one page of records and a cursor for the next page."""
+        if kind is None:
+            records = list(self.list())
+            if actor is not None:
+                records = [record for record in records if record.actor == actor]
+            if since is not None:
+                records = [record for record in records if record.timestamp >= since]
+            if until is not None:
+                records = [record for record in records if record.timestamp <= until]
+        else:
+            records = list(self.listen(kind, actor=actor, since=since, until=until))
+        return page_records(records, limit=limit, cursor=cursor)
 
     def lookup_outcome_by_hash(self, state_hash: str) -> Optional[str]:
         """Return outcome id for an already-seen state hash, or None."""
