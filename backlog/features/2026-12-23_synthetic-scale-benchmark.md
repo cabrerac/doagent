@@ -8,6 +8,7 @@ last_updated: "2026-12-23"
 category: "features"
 related_cips:
 - "0018"
+- "0019"
 owner: "Christian Cabrera"
 dependencies:
 - "2026-12-23_bounded-reads-and-sqlite-adapter"
@@ -34,7 +35,9 @@ The benchmark makes no model calls.
 - [ ] Logging levels 0, 1, and 2 are measured.
 - [ ] Write throughput, lineage-query latency, and storage footprint are reported per adapter and per size.
 - [ ] The adapters measured are in-memory, file, SQLite and MongoDB, and the MongoDB server version is reported.
-- [ ] Storage growth is reported with shown records stored by value and by reference.
+- [ ] Storage growth is reported with shown records stored by value, by reference, and as changes.
+- [ ] Agents that read their full view are compared with agents that read the last N records.
+- [ ] The setups are one process, several processes, and several machines.
 - [ ] Figures for the paper are drawn from the saved tables.
 - [ ] No model call is made.
 
@@ -49,6 +52,7 @@ The benchmark should show how both formats grow with rounds and agents.
 ## Related
 
 - CIP: [0018](../../cip/cip0018_scalable-store-and-benchmarks.md)
+- CIP: [0019](../../cip/cip0019_local-views-and-shared-log.md)
 - Requirement: REQ-0018
 
 ## Progress Updates
@@ -59,3 +63,6 @@ Task created from the accepted CIP-0018.
 Not started.
 Waits on the bounded reads and the SQLite adapter, and on the MongoDB and file store changes.
 Also waits on storing shown records by reference, the first step of the CIP-0018 plan.
+
+Local views and shown lists stored as changes were added, so the benchmark now compares them too.
+The setups with several processes and machines wait on `2026-12-23_agents-in-several-processes`.

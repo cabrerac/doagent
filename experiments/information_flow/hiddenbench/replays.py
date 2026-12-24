@@ -6,6 +6,7 @@ from collections.abc import Mapping, Sequence
 
 from doagent import Session
 from doagent.core.session import SessionAgent
+from doagent.records import shown_ids
 
 from .cases import PLAYERS, Case
 from .claims import SpeechAnnotation, classify_text, speech_review_id
@@ -50,7 +51,7 @@ def _plan(case, session, annotations, human_labels, by_id):
     plans = []
     for voter in PLAYERS:
         vote = final[voter]
-        shown = (vote.provenance or {}).get("derived_from")
+        shown = shown_ids(vote, by_id.get)
         if not shown:
             raise ValueError(f"Missing input links on the original final vote of {voter}")
         visible = []

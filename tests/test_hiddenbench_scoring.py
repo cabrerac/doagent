@@ -11,6 +11,7 @@ from experiments.information_flow.hiddenbench.game import play, scripted_reply
 from experiments.information_flow.hiddenbench.scoring import (
     JUDGE_CALLS_PER_GAME, annotation_sheet, audit_questions, score_game,
 )
+from tests.shown_lists import write_full_lists
 
 
 def _abstain(prompt):
@@ -132,6 +133,7 @@ class AuditTest(unittest.TestCase):
         vote = next(r for r in run.records if r["kind"] == "agent_update" and r["actor"] == "p2"
                     and r["payload"]["decision"]["response"]["phase"] == "post")
         river = next(r["id"] for r in run.records if r["kind"] == "message" and r["payload"]["text"] == RIVER)
+        write_full_lists(run.records)
         vote["provenance"]["derived_from"].remove(river)
         result = score_game(case, run, _abstain, human_labels=labels)["questions"]["shown_post"]
         self.assertEqual(result["reference"]["value"], ["p2"])
@@ -154,6 +156,7 @@ class AuditTest(unittest.TestCase):
         case = self.north
         run = play(case.deal)
         labels = _labels(case, run, {"1:p1": ["river"]})
+        write_full_lists(run.records)
         by_id = {record["id"]: record for record in run.records}
         for record in run.records:
             if record["kind"] != "agent_update":

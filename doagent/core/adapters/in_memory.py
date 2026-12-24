@@ -2,17 +2,18 @@
 
 from __future__ import annotations
 
-from typing import Dict, Iterable, Optional, Tuple
+from typing import Dict, Iterable, Optional, Sequence, Tuple
 
-from ...interface.shared_data import SharedDataAdapter
+from ...interface.shared_data import ReadScope, SharedDataAdapter
 from ...records import SimpleRecord
-from ._page import page_records
+from ._page import ids_after_in_order, page_records
 
 
 class InMemorySharedData(SharedDataAdapter):
     """In-memory adapter using one collection per record kind.
 
-    Mirrors the storage layout used by MongoDB and the file adapter: each record kind (agent_update, outcome, trace, ...) is stored in its own dict, enabling efficient kind-scoped queries via listen().
+    Each record kind, such as agent_update, outcome or trace, has its own dict.
+    Reading one kind with listen does not touch the others.
     """
 
     def __init__(self) -> None:
@@ -28,8 +29,14 @@ class InMemorySharedData(SharedDataAdapter):
         if kind not in self._collections:
             self._collections[kind] = {}
         self._collections[kind][record.id] = record
-        self._insertion_order.append(record.id)
+        if record.id not in self._id_to_kind:
+            self._insertion_order.append(record.id)
         self._id_to_kind[record.id] = kind
+
+    def write_many(self, records: Sequence[SimpleRecord]) -> None:
+        """Store several records in order."""
+        for record in records:
+            self.write(record)
 
     def read(self, record_id: str) -> Optional[SimpleRecord]:
         """Return a record by id if present."""
@@ -37,6 +44,25 @@ class InMemorySharedData(SharedDataAdapter):
         if kind is None:
             return None
         return self._collections.get(kind, {}).get(record_id)
+
+    def read_many(self, record_ids: Sequence[str]) -> list[SimpleRecord]:
+        """Return the stored records with these ids, in the order given."""
+        found = (self.read(record_id) for record_id in record_ids)
+        return [record for record in found if record is not None]
+
+    def ids_after(
+        self,
+        position: int,
+        *,
+        scope: Optional[ReadScope] = None,
+        kinds: Optional[Sequence[str]] = None,
+        limit: int = 1000,
+    ) -> Tuple[list[str], int, bool]:
+        """Return the ids of records stored after a position."""
+        return ids_after_in_order(
+            self._insertion_order, self.read, position,
+            scope=scope, kinds=kinds, limit=limit,
+        )
 
     def list(self) -> Iterable[SimpleRecord]:
         """Return records in insertion order."""

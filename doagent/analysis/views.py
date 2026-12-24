@@ -8,6 +8,8 @@ from __future__ import annotations
 from dataclasses import asdict, is_dataclass
 from typing import Any, Dict, Iterable, List, Optional
 
+from ..records import shown_ids
+
 
 def _as_dict(record: Any) -> Dict[str, Any]:
     """Return a record as a plain dict.
@@ -63,7 +65,7 @@ def _decision(record: Dict[str, Any]) -> Dict[str, Any]:
 def _step_input(
     record: Dict[str, Any],
     inputs: Any,
-    records: List[Dict[str, Any]],
+    by_id: Dict[str, Dict[str, Any]],
 ) -> Dict[str, Any]:
     """Return the input shown for one decision step.
 
@@ -75,23 +77,17 @@ def _step_input(
             Agent update dict.
         inputs:
             Request inputs stored on the decision.
-        records:
-            All records from the same run.
+        by_id:
+            Every record of the same run, keyed by id.
 
     Returns:
         The stored inputs, or the looked-up shown records.
     """
     if isinstance(inputs, dict) and inputs:
         return inputs
-    provenance = record.get("provenance") or {}
-    sources = provenance.get("derived_from") if isinstance(provenance, dict) else None
-    if not isinstance(sources, list) or not sources:
+    sources = shown_ids(record, by_id.get)
+    if not sources:
         return inputs if isinstance(inputs, dict) else {}
-    by_id = {
-        item.get("id"): item
-        for item in records
-        if isinstance(item.get("id"), str)
-    }
     shown = []
     for record_id in sources:
         found = by_id.get(record_id)
@@ -197,6 +193,7 @@ def _links_for_record(
     record: Dict[str, Any],
     labels: Dict[str, str],
     traces: List[Dict[str, Any]],
+    by_id: Dict[str, Dict[str, Any]],
 ) -> List[Dict[str, str]]:
     """Return readable links that point at or from one decision.
 
@@ -207,19 +204,18 @@ def _links_for_record(
             Map from record id to a readable label.
         traces:
             Trace record dicts from the same run.
+        by_id:
+            Every record of the same run, keyed by id.
 
     Returns:
         Link dicts with relation and optional from and to labels.
     """
     links: List[Dict[str, str]] = []
     record_id = record.get("id")
-    provenance = record.get("provenance") or {}
-    sources = provenance.get("derived_from") if isinstance(provenance, dict) else None
-    if isinstance(sources, list):
-        for source in sources:
-            label = labels.get(source)
-            if label:
-                links.append({"from": label, "relation": "derived_from"})
+    for source in shown_ids(record, by_id.get) or []:
+        label = labels.get(source)
+        if label:
+            links.append({"from": label, "relation": "derived_from"})
     if not isinstance(record_id, str):
         return links
     for trace in traces:
@@ -268,6 +264,7 @@ def decision_steps(
     if level not in (0, 1, 2):
         raise ValueError(f"level must be 0, 1, or 2, got {level!r}")
     native = [_as_dict(record) for record in records]
+    by_id = {record["id"]: record for record in native if isinstance(record.get("id"), str)}
     labels = _label_index(native)
     traces = [record for record in native if record.get("kind") == "trace"]
     steps: List[Dict[str, Any]] = []
@@ -284,11 +281,11 @@ def decision_steps(
         item: Dict[str, Any] = {
             "step": step,
             "agent": record.get("actor"),
-            "input": _step_input(record, inputs, native),
+            "input": _step_input(record, inputs, by_id),
             "output": output,
         }
         if level >= 1:
-            links = _links_for_record(record, labels, traces)
+            links = _links_for_record(record, labels, traces, by_id)
             if links:
                 item["links"] = links
         if level >= 2 and explanation:

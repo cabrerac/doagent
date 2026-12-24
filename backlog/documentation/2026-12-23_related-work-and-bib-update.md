@@ -33,6 +33,9 @@ Write an explicit differentiation from dataflow, Kahn process networks, Spark, d
 - [ ] Exhibit (arXiv 2612.02531) and Zhao et al., "Auditable claims about AI agents" (arXiv 2610.07459), are read and positioned, because both ask when agent records can support a claim.
 - [ ] The CIP-0017 references are in `references.bib`: HiddenBench, Traitors, TraceElephant, AgentTrace, Auditable Agents, and TriEx.
 - [ ] The bibliography covers Linda tuple spaces, LLM blackboard systems, event-sourced agent architectures, PROV-AGENT, OpenTelemetry GenAI agent spans, and LangGraph checkpointing.
+- [ ] The shared-log and local-state lineage is cited: Tango and Kafka Streams.
+- [ ] ActiveGraph, ESAA, ScaleMAS and LbMAS are read, and the paper states how DOAgent differs from each.
+- [ ] The paper does not claim that a shared log with derived views is new.
 - [ ] The 2026 multi-agent incidents used as motivation are cited, with the scope of DOAgent stated honestly.
 - [ ] A positioning subsection answers the earlier reviewer criticism by separating the data-oriented style from dataflow, Kahn process networks, Spark, databases, blackboards, and tuple spaces.
 - [ ] Every bibliography entry is cited in the text, and every citation has an entry.
@@ -44,6 +47,19 @@ Geradts was posted on 2026-12-21, is theoretical, and names an empirical demonst
 Present our scripted study as that demonstration, not as the formal result.
 Keep claims about incidents limited to what the sources report.
 DOAgent records and exposes coordination lineage after the fact. It is not runtime containment.
+
+Papers found while designing the local views:
+
+- Tango, SOSP 2013: https://sigops.org/s/conferences/sosp/2013/papers/p325-balakrishnan.pdf
+- Kafka Streams architecture: https://kafka.apache.org/42/streams/architecture/
+- LangGraph DeltaChannel: https://github.com/langchain-ai/langgraph/pull/7586
+- ActiveGraph: https://arxiv.org/abs/2605.21997
+- ESAA: https://arxiv.org/abs/2602.23193
+- ScaleMAS: https://arxiv.org/abs/2610.16120
+- LbMAS, LLM blackboards: https://arxiv.org/abs/2507.01701
+- AI Metropolis: https://arxiv.org/html/2411.03519
+- AutoGen distributed runtime: https://microsoft.github.io/autogen/stable/user-guide/core-user-guide/framework/distributed-agent-runtime.html
+- PROV-AGENT: https://arxiv.org/html/2508.02866
 
 ## Related
 

@@ -14,13 +14,14 @@ import os
 import time
 from dataclasses import asdict
 from pathlib import Path
-from typing import Dict, Iterable, List, Optional, Tuple
+from typing import Dict, Iterable, List, Optional, Sequence, Tuple
 
-from ...interface.shared_data import SharedDataAdapter
+from ...interface.shared_data import ReadScope, SharedDataAdapter
 from ...records import SimpleRecord
-from ._page import page_records
+from ._page import ids_after_in_order, page_records
 
 _LOCK_NAME = ".flush.lock"
+_MAX_REFUSED = 500
 
 
 class FileSharedData(SharedDataAdapter):
@@ -107,6 +108,16 @@ class FileSharedData(SharedDataAdapter):
         self._store(record)
         self._dirty = True
 
+    def write_many(self, records: Sequence[SimpleRecord]) -> None:
+        """Store several records in memory, in order.
+
+        Args:
+            records:
+                Records to keep until flush.
+        """
+        for record in records:
+            self.write(record)
+
     def flush(self) -> None:
         """Write the in-memory records to one JSONL file per kind.
 
@@ -162,6 +173,50 @@ class FileSharedData(SharedDataAdapter):
         if kind is None:
             return None
         return self._collections.get(kind, {}).get(record_id)
+
+    def read_many(self, record_ids: Sequence[str]) -> List[SimpleRecord]:
+        """Return the stored records with these ids.
+
+        Args:
+            record_ids:
+                Record ids to look up.
+
+        Returns:
+            The records in the order given, without the ids that are not stored.
+        """
+        found = (self.read(record_id) for record_id in record_ids)
+        return [record for record in found if record is not None]
+
+    def ids_after(
+        self,
+        position: int,
+        *,
+        scope: Optional[ReadScope] = None,
+        kinds: Optional[Sequence[str]] = None,
+        limit: int = 1000,
+    ) -> Tuple[List[str], int, bool]:
+        """Return the ids of records stored after a position.
+
+        Positions follow the order of this adapter's memory.
+        They are not kept in the files, so do not reuse one after a reload.
+
+        Args:
+            position:
+                Position returned by the previous call, or 0 to start.
+            scope:
+                Keep only records this reader may read.
+            kinds:
+                Keep only records of these kinds.
+            limit:
+                Maximum number of ids to return.
+
+        Returns:
+            The ids, the position to continue from, and whether more may remain.
+        """
+        return ids_after_in_order(
+            self._insertion_order, self.read, position,
+            scope=scope, kinds=kinds, limit=limit,
+        )
 
     def list(self) -> Iterable[SimpleRecord]:
         """Return records in insertion order.
@@ -289,36 +344,58 @@ class _DirectoryLock:
         """
         self._path = path
         self._handle = None
+        self._refused = 0
 
     def __enter__(self) -> "_DirectoryLock":
-        """Acquire the lock.
+        """Acquire the lock, and wait while another writer holds it.
 
         Returns:
             This lock.
         """
-        self._handle = self._path.open("a+b")
-        if os.name == "nt":
-            import msvcrt
-
-            while True:
-                try:
-                    self._handle.seek(0)
-                    if self._handle.read(1) == b"":
-                        self._handle.write(b"0")
-                        self._handle.flush()
-                    self._handle.seek(0)
-                    msvcrt.locking(self._handle.fileno(), msvcrt.LK_NBLCK, 1)
-                    break
-                except OSError:
-                    time.sleep(0.01)
-        else:
-            import fcntl
-
-            fcntl.flock(self._handle.fileno(), fcntl.LOCK_EX)
+        while not self._try_acquire():
+            time.sleep(0.01)
         return self
 
+    def _try_acquire(self) -> bool:
+        """Try to take the lock once.
+
+        The holder removes the lock file on release.
+        A lock on a file that was removed in the meantime does not count.
+
+        Returns:
+            True if this writer now holds the lock on the current lock file.
+        """
+        try:
+            handle = self._path.open("a+b")
+        except PermissionError:
+            # Windows briefly refuses to open a file that is being removed.
+            self._refused += 1
+            if os.name != "nt" or self._refused > _MAX_REFUSED:
+                raise
+            return False
+        try:
+            if os.name == "nt":
+                import msvcrt
+
+                handle.seek(0)
+                msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+
+                fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+                held = os.fstat(handle.fileno())
+                current = os.stat(self._path)
+                if (held.st_dev, held.st_ino) != (current.st_dev, current.st_ino):
+                    handle.close()
+                    return False
+        except (FileNotFoundError, PermissionError, BlockingIOError):
+            handle.close()
+            return False
+        self._handle = handle
+        return True
+
     def __exit__(self, exc_type, exc, tb) -> None:
-        """Release the lock.
+        """Remove the lock file and release the lock.
 
         Args:
             exc_type:
@@ -330,18 +407,20 @@ class _DirectoryLock:
         """
         if self._handle is None:
             return
-        if os.name == "nt":
-            import msvcrt
+        if os.name != "nt":
+            # Remove the file while still holding the lock, so a waiting writer sees it is stale.
+            self._path.unlink(missing_ok=True)
+            self._handle.close()
+            self._handle = None
+            return
+        import msvcrt
 
-            self._handle.seek(0)
-            msvcrt.locking(self._handle.fileno(), msvcrt.LK_UNLCK, 1)
-        else:
-            import fcntl
-
-            fcntl.flock(self._handle.fileno(), fcntl.LOCK_UN)
+        self._handle.seek(0)
+        msvcrt.locking(self._handle.fileno(), msvcrt.LK_UNLCK, 1)
         self._handle.close()
         self._handle = None
         try:
             self._path.unlink()
         except OSError:
+            # Windows refuses to remove a file that another writer has open.
             return

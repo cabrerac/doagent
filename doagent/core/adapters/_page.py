@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import base64
 import json
-from typing import Optional, Sequence, Tuple
+from typing import Callable, Optional, Sequence, Tuple
 
+from ...interface.shared_data import ReadScope
 from ...records import SimpleRecord
 
 Page = Tuple[list[SimpleRecord], Optional[str]]
@@ -26,12 +27,27 @@ def check_limit(limit: int) -> None:
         raise ValueError("limit must be an integer of at least 1")
 
 
+def check_position(position: int) -> None:
+    """Reject a position that is not zero or a positive integer.
+
+    Args:
+        position:
+            Position to continue from.
+
+    Raises:
+        ValueError:
+            If position is not an integer of at least 0.
+    """
+    if isinstance(position, bool) or not isinstance(position, int) or position < 0:
+        raise ValueError("position must be an integer of at least 0")
+
+
 def encode_cursor(index: int) -> str:
-    """Return an opaque cursor for the next start index.
+    """Return an opaque cursor for the place to continue from.
 
     Args:
         index:
-            Index of the next record to read.
+            Number the store uses to find the next record.
 
     Returns:
         A cursor string.
@@ -41,7 +57,7 @@ def encode_cursor(index: int) -> str:
 
 
 def decode_cursor(cursor: Optional[str]) -> int:
-    """Return the start index stored in a cursor.
+    """Return the number stored in a cursor.
 
     Args:
         cursor:
@@ -49,7 +65,7 @@ def decode_cursor(cursor: Optional[str]) -> int:
             None starts at the first record.
 
     Returns:
-        The start index.
+        The number the store uses to find the next record.
 
     Raises:
         ValueError:
@@ -100,3 +116,50 @@ def page_records(
     end = start + len(chunk)
     next_cursor = encode_cursor(end) if end < len(records) else None
     return chunk, next_cursor
+
+
+def ids_after_in_order(
+    order: Sequence[str],
+    read: Callable[[str], Optional[SimpleRecord]],
+    position: int,
+    *,
+    scope: Optional[ReadScope],
+    kinds: Optional[Sequence[str]],
+    limit: int,
+) -> Tuple[list[str], int, bool]:
+    """Return ids after a position from a list held in insertion order.
+
+    Args:
+        order:
+            Record ids in insertion order.
+        read:
+            Function that returns a record by id.
+        position:
+            Number of ids already read.
+        scope:
+            Keep only records this reader may read.
+        kinds:
+            Keep only records of these kinds.
+        limit:
+            Maximum number of ids to return.
+
+    Returns:
+        The ids, the position to continue from, and whether more may remain.
+
+    Raises:
+        ValueError:
+            If position or limit is not valid.
+    """
+    check_position(position)
+    check_limit(limit)
+    wanted = None if kinds is None else set(kinds)
+    found: list[str] = []
+    end = len(order)
+    while position < end and len(found) < limit:
+        record = read(order[position])
+        position += 1
+        if record is None or (wanted is not None and record.kind not in wanted):
+            continue
+        if scope is None or scope.allows(record):
+            found.append(record.id)
+    return found, position, position < end

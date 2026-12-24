@@ -12,6 +12,7 @@ from .record import (
     new_accountability,
     new_provenance,
 )
+from .shown import shown_ids
 
 __all__ = [
     "Accountability",
@@ -24,4 +25,5 @@ __all__ = [
     "SimpleRecord",
     "new_accountability",
     "new_provenance",
+    "shown_ids",
 ]

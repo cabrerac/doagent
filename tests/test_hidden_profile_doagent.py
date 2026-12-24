@@ -7,6 +7,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from doagent.records import shown_ids
 from experiments.information_flow.hidden_profile.cost import median, repeated_cost
 from experiments.information_flow.hidden_profile.rules import run_episode
 from experiments.information_flow.hidden_profile.run_doagent import (
@@ -87,9 +88,8 @@ class HiddenProfileDoagentTests(unittest.TestCase):
                 if level == 0:
                     self.assertTrue(all(not decision["provenance"] for decision in decisions))
                 else:
-                    self.assertTrue(all(
-                        decision["provenance"].get("derived_from") for decision in decisions
-                    ))
+                    by_id = {record["id"]: record for kind in records.values() for record in kind}
+                    self.assertTrue(all(shown_ids(decision, by_id.get) for decision in decisions))
 
     def test_withholding_the_observation_stops_the_scripted_choice(self) -> None:
         """Removing the shown observation record stops the scripted disclosure."""
@@ -138,7 +138,7 @@ class HiddenProfileDoagentTests(unittest.TestCase):
         ][-1]
         observation_ids = [
             record_id
-            for record_id in decision.provenance["derived_from"]
+            for record_id in shown_ids(decision, session.shared_data.read)
             if session.shared_data.read(record_id).kind == "observation"
         ]
         self.assertTrue(observation_ids)

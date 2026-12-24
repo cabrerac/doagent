@@ -56,6 +56,28 @@ def _kinds():
 
 
 class TestSqliteSharedData(unittest.TestCase):
+    def test_repeated_source_ids_are_stored_once_as_links(self):
+        with tempfile.TemporaryDirectory() as folder:
+            store = SqliteSharedData(Path(folder) / "store.sqlite")
+            record = new_record(
+                actor="a", kind="note", payload={}, provenance={"derived_from": ["x", "x", "y"]},
+            )
+            store.write(record)
+            self.assertEqual(store.read(record.id), record)
+            links = store._conn.execute("SELECT target_id FROM links ORDER BY target_id").fetchall()
+            self.assertEqual([row[0] for row in links], ["x", "y"])
+            store.close()
+
+    def test_a_failed_group_stores_no_record(self):
+        with tempfile.TemporaryDirectory() as folder:
+            store = SqliteSharedData(Path(folder) / "store.sqlite")
+            good = new_record(actor="a", kind="note", payload={})
+            bad = new_record(actor="a", kind="note", payload={"value": object()})
+            with self.assertRaises(TypeError):
+                store.write_many([good, bad])
+            self.assertEqual(list(store.list()), [])
+            store.close()
+
     def test_round_trip_every_kind(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "store.sqlite"

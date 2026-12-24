@@ -8,6 +8,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from pathlib import Path
 
+from doagent.records import shown_ids
 from experiments.information_flow.events import (
     ActionEvent,
     BeliefEvent,
@@ -538,12 +539,6 @@ def _shown_records(
     document: Mapping[str, object],
 ) -> tuple[Mapping[str, object], ...]:
     """Return the stored records named by one decision's shown ids."""
-    provenance = record.get("provenance")
-    if not isinstance(provenance, Mapping):
-        return ()
-    links = provenance.get("derived_from")
-    if not isinstance(links, Sequence) or isinstance(links, (str, bytes)):
-        return ()
     by_id = {
         str(item["id"]): item
         for kind in ("observation", "fact", "message", "agent_update", "outcome", "trace")
@@ -551,8 +546,8 @@ def _shown_records(
         if isinstance(item, Mapping) and item.get("id") is not None
     }
     found = []
-    for record_id in links:
-        item = by_id.get(str(record_id))
+    for record_id in shown_ids(record, by_id.get) or ():
+        item = by_id.get(record_id)
         if isinstance(item, Mapping):
             found.append(item)
     return tuple(found)

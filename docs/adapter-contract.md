@@ -11,15 +11,44 @@ Every adapter implements the `SharedDataAdapter` protocol:
 | Method | Signature | Required | Description |
 |--------|-----------|----------|-------------|
 | `write` | `(record: SimpleRecord) -> None` | Yes | Persist a record. |
+| `write_many` | `(records) -> None` | No | Persist several records in order, together when the store can do so. |
 | `read` | `(record_id: str) -> Optional[SimpleRecord]` | Yes | Retrieve a record by id. |
-| `list` | `() -> Iterable[SimpleRecord]` | Yes | Return all records, ordered by timestamp. |
+| `read_many` | `(record_ids) -> list[SimpleRecord]` | No | Retrieve several records, in the order asked, without the missing ones. |
+| `list` | `() -> Iterable[SimpleRecord]` | Yes | Return all records, in the order they were stored. |
 | `listen` | `(kind, *, actor, since, until) -> Iterable[SimpleRecord]` | Yes | Filter records by kind with optional actor/time constraints. |
+
+| `page` | `(*, kind, actor, since, until, limit, cursor) -> (records, cursor)` | For paging | Return one bounded page and the cursor of the next one. |
+| `ids_after` | `(position, *, scope, kinds, limit) -> (ids, position, more)` | No | Return the ids stored after a position. |
 
 **Guarantees:**
 - `write` is append-only. Records are immutable once written.
 - `read` returns `None` for unknown ids (no exceptions).
-- `list` returns records sorted by timestamp across all kinds.
+- `list` returns records in the order they were stored, across all kinds.
+- A MongoDB database written before positions existed is sorted by timestamp instead.
 - `listen` filters are conjunctive (all specified constraints must match).
+
+---
+
+### 1.1 Positions
+
+A store that implements `ids_after` gives every record a position when it is stored.
+Positions only grow, and a stored record keeps its position.
+A record never appears behind a position that was already returned.
+A reader can therefore continue from its last position and miss nothing.
+
+`scope` is a `ReadScope`, which states which authors and audiences one reader may read.
+`ReadScope.allows(record)` is the reference meaning, and a database may apply the same rule in its own query.
+
+| Adapter | Position |
+|---------|----------|
+| **InMemorySharedData** | Place in write order |
+| **FileSharedData** | Place in memory order, not kept in the files |
+| **SqliteSharedData** | The row sequence number |
+| **MongoSharedData** | The document id in the `_log` collection |
+
+A session uses positions to refresh the local view of each agent.
+It needs both `ids_after` and `read_many` for that.
+Without them it reads the store in full for every decision, with the same result.
 
 ---
 
@@ -87,6 +116,7 @@ Adapters that do not implement `lookup_outcome_by_hash` / `index_outcome` return
 - **Layout:** One `<kind>.jsonl` file per kind inside a directory.
 - **Write:** Keep the record in memory until flush.
 - **Flush:** Write each kind file to a temporary file and replace the target.
+  A lock file lets several processes flush to one directory.
 - **Listen:** Filter the in-memory collection for that kind.
 - **List:** Return records in insertion order.
 - **Read:** Look up the id in memory.
@@ -98,6 +128,7 @@ Adapters that do not implement `lookup_outcome_by_hash` / `index_outcome` return
 
 - **Layout:** One SQLite database file. Each record is one row.
 - **Write:** Insert the row and its provenance links at once.
+  `write_many` stores a group in one transaction, so either all of it is stored or none is.
 - **Listen:** Query by kind, actor, and timestamp.
 - **List:** Return records in insertion order.
 - **Read:** Look up the id through the unique id index.
@@ -108,7 +139,14 @@ Adapters that do not implement `lookup_outcome_by_hash` / `index_outcome` return
 
 - **Layout:** One MongoDB collection per kind (`agent_update`, `outcome`, `trace`).
 - **Dedup index:** `_state_index` collection with `state_hash` → `outcome_id` documents.
+- **Log:** The `_log` collection gives each record the next free position.
+  A record counts as stored once it is in the log.
+  A position is used only when the one before it exists, so two writers leave no holes.
+- **Groups:** `write_many` is not a transaction.
+  A writer that stops part way may store only the first records of a group.
+- **Older databases:** A database written before the log existed stays readable and writable, and is read in full.
 - **Indexes:** `ensure_indexes()` creates indexes for every record kind present. Each kind gets `_record_id` unique, `actor`, `timestamp`, and a compound index on `(actor, timestamp)`.
+  The `_record_id` index is also created on the first write of each kind.
 - **Dependency:** Requires `pymongo` (optional; import guarded by try/except).
 - **Listen filters:** Translated to native MongoDB queries for efficient server-side filtering.
 
@@ -128,7 +166,7 @@ Adapters that do not implement `lookup_outcome_by_hash` / `index_outcome` return
 To create a custom adapter:
 
 1. Implement the four core methods (`write`, `read`, `list`, `listen`).
-2. Optionally implement `lookup_outcome_by_hash` and `index_outcome` for dedup.
+2. Optionally implement `lookup_outcome_by_hash` and `index_outcome` for dedup, `write_many` for grouped writes, and `ids_after` with `read_many` for local views.
 3. The adapter is structurally typed (Python `Protocol`) — no base class inheritance required.
 4. Follow the collection-per-kind pattern if applicable to your storage backend.
 

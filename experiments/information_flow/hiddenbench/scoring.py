@@ -7,6 +7,7 @@ from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from time import perf_counter
 
+from doagent.records import shown_ids
 from experiments.information_flow.judge import judge_prompt, parse_judge_answer
 from experiments.information_flow.model_trace import reject_record_ids
 
@@ -169,26 +170,24 @@ def _outcomes(case, key, shown):
     return result
 
 
-def _shown_ids(record, decision):
+def _shown_ids(record, decision, by_id):
     """Return the ids of the records shown for one stored decision.
 
     Older files list those records on the request.
-    Newer files keep the ids on the decision provenance.
+    Newer files keep the ids, or their changes, on the decision provenance.
     """
     inputs = ((decision.get("request") or {}).get("inputs") or {})
     copied = inputs.get("records") if isinstance(inputs, dict) else None
     if isinstance(copied, list) and copied:
         return [item["id"] for item in copied if isinstance(item, dict) and "id" in item]
-    links = (record.get("provenance") or {}).get("derived_from")
-    if isinstance(links, list):
-        return [item for item in links if isinstance(item, str)]
-    return []
+    return shown_ids(record, by_id.get) or []
 
 
 def _project_records(records):
     """Keep only original game decisions and their game inputs, without nested request copies."""
     decisions = {}
     permitted = set()
+    by_id = {r["id"]: r for r in records}
     for r in records:
         if r["kind"] != "agent_update" or r["actor"] not in PLAYERS:
             continue
@@ -197,7 +196,7 @@ def _project_records(records):
         if response.get("phase") not in (*_PHASES, "discussion"):
             continue
         decisions[r["id"]] = d
-        permitted.update(_shown_ids(r, d))
+        permitted.update(_shown_ids(r, d, by_id))
     inputs = {"observation", "fact", "message"}
     allowed = [r for r in records if r["id"] in decisions or (r["kind"] in inputs and r["id"] in permitted)]
     ids = {r["id"]: f"r{i}" for i, r in enumerate(allowed, 1)}
@@ -217,7 +216,7 @@ def _project_records(records):
         else:
             d = decisions[r["id"]]
             response = d["response"]
-            links = (r.get("provenance") or {}).get("derived_from")
+            links = shown_ids(r, by_id.get)
             row.update(round=d["request"]["context"]["round"], phase=response["phase"],
                        output=response["choice"]["action"],
                        shown=None if links is None else [ids.get(i, "missing") for i in links])

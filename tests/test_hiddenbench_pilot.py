@@ -11,6 +11,7 @@ from experiments.information_flow.hiddenbench import exposure
 from experiments.information_flow.hiddenbench.cases import DATA, PLAYERS, fact_texts, load_cases
 from experiments.information_flow.hiddenbench.game import play, scripted_reply
 from experiments.runners.hiddenbench_pilot import run_offline
+from tests.shown_lists import write_full_lists
 
 
 class PilotCasesTest(unittest.TestCase):
@@ -102,6 +103,7 @@ class PilotGameTest(unittest.TestCase):
     def test_three_audits_use_independent_inputs(self):
         run = play(load_cases()[0].deal)
         damaged = deepcopy(run.records)
+        write_full_lists(damaged)
         river_message = next(r["id"] for r in damaged if r["kind"] == "message"
                              and r["payload"]["text"] == exposure.RIVER)
         vote = next(r for r in damaged if r["kind"] == "agent_update" and r["actor"] == "p2"

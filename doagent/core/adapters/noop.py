@@ -2,21 +2,45 @@
 
 from __future__ import annotations
 
-from typing import Iterable, Optional, Tuple
+from typing import Iterable, Optional, Sequence, Tuple
 
-from ...interface.shared_data import SharedDataAdapter
+from ...interface.shared_data import ReadScope, SharedDataAdapter
 from ...records import SimpleRecord
-from ._page import check_limit, decode_cursor
+from ._page import check_limit, check_position, decode_cursor
 
 
 class NoOpSharedData(SharedDataAdapter):
     """Shared data adapter that discards writes for baseline runs."""
 
     def write(self, record: SimpleRecord) -> None:
+        """Discard one record."""
+        return None
+
+    def write_many(self, records: Sequence[SimpleRecord]) -> None:
+        """Discard several records."""
         return None
 
     def read(self, record_id: str) -> Optional[SimpleRecord]:
+        """Return None, because nothing is stored."""
         return None
+
+    def read_many(self, record_ids: Sequence[str]) -> list[SimpleRecord]:
+        """Return an empty list, because nothing is stored."""
+        return []
+
+    def ids_after(
+        self,
+        position: int,
+        *,
+        scope: Optional[ReadScope] = None,
+        kinds: Optional[Sequence[str]] = None,
+        limit: int = 1000,
+    ) -> Tuple[list[str], int, bool]:
+        """Return no ids and the same position."""
+        del scope, kinds
+        check_position(position)
+        check_limit(limit)
+        return [], position, False
 
     def list(self) -> Iterable[SimpleRecord]:
         return []

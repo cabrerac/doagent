@@ -10,7 +10,7 @@ except ImportError:
     HAS_MONGOMOCK = False
 
 from doagent.core import new_record
-from doagent.core import MongoSharedData
+from doagent.core import MongoSharedData, Session
 from doagent.records import SimpleRecord
 
 
@@ -23,6 +23,41 @@ class TestMongoSharedData(unittest.TestCase):
 
     def tearDown(self):
         self.client.close()
+
+    def test_two_writers_share_one_log_without_holes(self):
+        other = MongoSharedData(self.db)
+        written = []
+        for index in range(12):
+            writer = self.adapter if index % 3 else other
+            record = new_record(actor="a", kind="note", payload={"n": index})
+            writer.write(record)
+            written.append(record.id)
+        positions = [doc["_id"] for doc in self.db["_log"].find().sort("_id", 1)]
+        self.assertEqual(positions, list(range(1, 13)))
+        self.assertEqual([record.id for record in other.list()], written)
+        self.assertEqual(self.adapter.ids_after(0)[0], written)
+
+    def test_a_database_without_positions_stays_readable(self):
+        old = new_record(actor="b", kind="note", payload={"n": 0})
+        self.db["note"].insert_one({**vars(old), "_record_id": old.id})
+        adapter = MongoSharedData(self.db)
+        self.assertFalse(adapter.keeps_positions)
+        new = new_record(actor="b", kind="note", payload={"n": 1})
+        adapter.write(new)
+        self.assertEqual([record.id for record in adapter.list()], [old.id, new.id])
+        with self.assertRaises(RuntimeError):
+            adapter.ids_after(0)
+        session = Session(adapter)
+        self.assertEqual([record.id for record in session.visible_records("a")], [old.id, new.id])
+
+    def test_an_unlogged_record_stays_out_of_lists_and_pages(self):
+        logged = new_record(actor="a", kind="note", payload={})
+        lost = new_record(actor="a", kind="note", payload={})
+        self.adapter.write(logged)
+        self.db["note"].insert_one({**vars(lost), "_record_id": lost.id})
+        self.assertEqual([record.id for record in self.adapter.list()], [logged.id])
+        self.assertEqual([record.id for record in self.adapter.page(kind="note")[0]], [logged.id])
+        self.assertEqual(self.adapter.ids_after(0)[0], [logged.id])
 
     def test_write_read_round_trip(self):
         record = new_record(actor="agent-1", kind="note", payload={"text": "hello"})

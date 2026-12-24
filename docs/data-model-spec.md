@@ -48,7 +48,7 @@ All records share a common envelope:
 - `decision` (required): The agent's choice. Contains:
   - `request`: Input to the decision (actor, goal, context, inputs).
     A decision that reads the store keeps an empty inputs mapping.
-    The shown ids are stored in provenance at levels 1 and 2.
+    The shown ids are stored in provenance at levels 1 and 2, in full or as changes (see §6).
   - `response`: Policy output (cleaned of envelope-only provenance/accountability). **Policy contract:** the callable must include **`choice`**, a structured commit to the environment:
     - `choice.status`: `"act"` | `"abstain"` | `"error"`
     - `choice.action`: env primitive when `status == "act"`; otherwise `null` or omitted
@@ -165,10 +165,29 @@ participation  event log of join / leave / update (registry is a per-run index, 
 |-------|------|-------------|
 | `created_by` | `str` | Agent id that produced this record |
 | `derived_from` | `List[str]` | Input record ids used to produce this record |
+| `shown_changes` | `Dict` | Changes to the shown list since an earlier decision (see below) |
 | `used_tools` | `List[str]` | Tool identifiers used during production |
 | `notes` | `str` | Free-text annotation |
 
 All fields are optional. Minimal provenance contains only `created_by`.
+
+**Shown records of a decision:**
+
+A decision that reads the store records which records it was shown, in order.
+The first decision of an agent stores the full list in `derived_from`.
+A later decision stores only the changes, in `shown_changes`:
+
+| Key | Type | Description |
+|-----|------|-------------|
+| `base` | `str` | Id of the earlier decision that the changes start from |
+| `removed` | `List[str]` | Ids shown then and not shown now |
+| `added` | `List[str]` | Ids shown now, after the ones that were kept |
+
+A decision has one form or the other.
+The full list returns at least once every 50 decisions of an agent.
+It also returns when the changes cannot rebuild the same order, or would not be shorter.
+Read both forms with `doagent.records.shown_ids(record, lookup)`.
+Code that reads `derived_from` directly finds no list on a decision that stores changes.
 
 One attribution per record — matches the design choice of one `agent_update` per agent per step (§1). The previous `contributions: List[Contribution]` structure was removed because it implied collaborative multi-agent authorship of a single record, which does not match the actual write model.
 
@@ -195,7 +214,7 @@ A decision that reads the store keeps neither the shown content nor the shown id
 Participation events (when enabled) are also stored at Level 0.
 Membership is communication, not interpretability.
 At Level 1: traces are stored and the envelope has provenance and accountability (structural metadata).
-A decision that reads the store records the shown ids in `derived_from`.
+A decision that reads the store records the shown ids, in full or as changes (see §6).
 At Level 2: decision also includes explanation and reasoning (interpretability content).
 
 ---
@@ -255,6 +274,13 @@ Deduplication is **enabled by default** using `default_state_hash` (SHA-256 of t
 ---
 
 ## 10. Shared Data Role
+
+Each session keeps a local view of the store for every agent that reads.
+A view holds the records that agent may read, and is refreshed with only the records stored since the last read.
+Agents in one session share one copy of each record.
+A view can be thrown away and rebuilt from the store, so the store stays the only medium between agents.
+Views use memory in proportion to the visible history.
+Limit what an agent reads with `"reads": {"kinds": [...], "last_n": N}` in its config to bound that memory.
 
 The shared data model serves **two complementary roles**:
 

@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 
+from doagent.records import shown_ids
+
 from .cases import PLAYERS
 
 RIVER = "The river level is just below the bridge to West City."
@@ -59,7 +61,7 @@ def from_records(records: list[dict], phase: str = "post") -> list[str]:
     for row in records:
         if row["kind"] != "agent_update" or row["payload"]["decision"]["response"]["phase"] != phase:
             continue
-        sources = (by_id[i] for i in row["provenance"]["derived_from"])
+        sources = (by_id[i] for i in shown_ids(row, by_id.get))
         evidence = {r["payload"]["text"] for r in sources if r["kind"] in ("fact", "message")}
         _snapshot(votes, row["actor"], evidence)
     return _both(votes)

@@ -21,6 +21,7 @@ from experiments.information_flow.hidden_profile.rules import run_episode
 from experiments.information_flow.hidden_profile.run_doagent import run_session
 from experiments.information_flow.hidden_profile.run_marble import run_marble
 from experiments.information_flow.queries import Answer, decode
+from tests.shown_lists import write_full_lists
 
 
 class HiddenProfileParseTests(unittest.TestCase):
@@ -61,6 +62,7 @@ class HiddenProfileParseTests(unittest.TestCase):
                 for kind in document.values()
                 for record in kind
             }
+            write_full_lists(list(by_id.values()))
             for update in document["agent_update"]:
                 shown = [
                     by_id[record_id]

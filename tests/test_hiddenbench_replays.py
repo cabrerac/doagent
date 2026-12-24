@@ -5,12 +5,13 @@ import unittest
 from itertools import cycle
 from unittest.mock import Mock, patch
 
-from doagent.records import SimpleRecord
+from doagent.records import SimpleRecord, shown_ids
 from experiments.information_flow.hiddenbench.cases import PLAYERS, fact_texts, load_cases
 from experiments.information_flow.hiddenbench.claims import SpeechAnnotation, classify_text, match_claims
 from experiments.information_flow.hiddenbench.game import play, player_session
 from experiments.information_flow.hiddenbench.replays import measure_replays
 from experiments.information_flow.hiddenbench.scoring import annotation_sheet
+from tests.shown_lists import write_full_lists
 
 
 NORTH, WEATHER, HIRING = load_cases()
@@ -114,7 +115,7 @@ class ReplayMeasurementsTests(unittest.TestCase):
             vote = original[row["decision_id"]]
             self.assertEqual(vote["payload"]["decision"]["response"]["phase"], "post")
             self.assertEqual(call.args[1], vote["id"])
-            shown = vote["provenance"]["derived_from"]
+            shown = shown_ids(vote, original.get)
             removed = {s["id"] for s in row["matched_sources"]}
             self.assertTrue(removed <= set(shown))
             self.assertEqual(call.kwargs, {"withhold": [s["id"] for s in row["matched_sources"]], "times": 2})
@@ -193,6 +194,7 @@ class ReplayMeasurementsTests(unittest.TestCase):
         bad = _play(WEATHER, {})
         vote = next(r for r in bad.records if r["kind"] == "agent_update"
                     and r["payload"]["decision"]["response"]["phase"] == "post")
+        write_full_lists(bad.records)
         vote["provenance"]["derived_from"] = []
         with self.assertRaisesRegex(ValueError, "Missing input links"):
             _measure(WEATHER, bad, lambda _: self.fail("No calls without the original input links"))

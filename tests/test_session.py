@@ -6,6 +6,7 @@ import unittest
 from pathlib import Path
 
 from doagent.core import InMemorySharedData, RunConfig, Session
+from doagent.records import shown_ids
 
 
 class StubEnv:
@@ -788,7 +789,7 @@ class TestSession(unittest.TestCase):
 
         agents["a"].decide(round_id=2)
         second = session.inspect("agent_update")[-1]
-        self.assertIn(first.id, second.provenance["derived_from"])
+        self.assertIn(first.id, shown_ids(second, session.shared_data.read))
         self.assertEqual(first.payload["local_knowledge"], {})
         self.assertEqual(first.payload["decision"]["request"]["inputs"], {})
         self.assertEqual(second.payload["local_knowledge"], {})
@@ -796,7 +797,7 @@ class TestSession(unittest.TestCase):
 
         agents["a"].decide({"pos": 9}, 3)
         overridden = session.inspect("agent_update")[-1]
-        self.assertNotIn("derived_from", overridden.provenance)
+        self.assertIsNone(shown_ids(overridden, session.shared_data.read))
         self.assertEqual(overridden.payload["local_knowledge"], {"observation": {"pos": 9}})
 
     def test_store_input_omits_provenance_at_logging_level_zero(self):
@@ -941,12 +942,12 @@ class TestSession(unittest.TestCase):
             env.step({"a": 0})
             decision = session.inspect("agent_update")[-1]
             sizes.append(len(json.dumps(decision.payload)))
-            stored = session.shared_data.read(decision.provenance["derived_from"][0])
+            stored = session.shared_data.read(shown_ids(decision, session.shared_data.read)[0])
             self.assertNotIn("changed", stored.payload)
         self.assertLess(max(sizes) - min(sizes), 200)
         later = session.inspect("agent_update")[-1]
         self.assertEqual(later.payload["local_knowledge"], {})
-        self.assertTrue(later.provenance["derived_from"])
+        self.assertTrue(shown_ids(later, session.shared_data.read))
 
 
 if __name__ == "__main__":

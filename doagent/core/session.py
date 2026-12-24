@@ -13,12 +13,14 @@ from __future__ import annotations
 
 import json
 from datetime import datetime, timezone
+from functools import partial
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence, Union
 from uuid import uuid4
 
-from ..interface.shared_data import SharedDataAdapter
-from ..records import INITIAL_STATE_ID, DecisionRequest, SimpleRecord
+from ..interface.shared_data import ReadScope, SharedDataAdapter
+from ..records import INITIAL_STATE_ID, DecisionRequest, SimpleRecord, shown_ids
+from ._internal.local_view import LocalViews
 from ._internal.record_writer import RecordWriter, StateHashFn, default_state_hash, _serializable
 from ._internal.trace_collector import _TraceCollector, merge_reasoning
 from .participation import InMemoryParticipationRegistry, ParticipationRecord
@@ -171,6 +173,7 @@ class WrappedEnv:
 
         The combined outcome is unchanged.
         Each observation record is addressed to one agent.
+        The records of one step are stored together.
 
         Args:
             actions: The action of each agent, keyed by agent id.
@@ -182,22 +185,24 @@ class WrappedEnv:
         raw_result = self._env.step(actions)
         extracted = self._adapter(raw_result)
 
-        self._record_writer.on_addressed_observations(
-            observations=extracted["observations"],
-            round_id=self._round_id,
-            env_actor=self._env_actor,
-        )
-        self._prev_outcome_id = self._record_writer.on_outcome_and_traces(
-            round_id=self._round_id,
-            actions=actions,
-            rewards=extracted["rewards"],
-            observations=extracted["observations"],
-            done=extracted.get("done"),
-            agent_update_ids=dict(self._agent_update_ids),
-            prev_outcome_id=self._prev_outcome_id,
-            env_actor=self._env_actor,
-            agent_ids=list(self._agent_update_ids.keys()),
-        )
+        with self._record_writer.grouped():
+            self._record_writer.on_addressed_observations(
+                observations=extracted["observations"],
+                round_id=self._round_id,
+                env_actor=self._env_actor,
+            )
+            outcome_id = self._record_writer.on_outcome_and_traces(
+                round_id=self._round_id,
+                actions=actions,
+                rewards=extracted["rewards"],
+                observations=extracted["observations"],
+                done=extracted.get("done"),
+                agent_update_ids=dict(self._agent_update_ids),
+                prev_outcome_id=self._prev_outcome_id,
+                env_actor=self._env_actor,
+                agent_ids=list(self._agent_update_ids.keys()),
+            )
+        self._prev_outcome_id = outcome_id
         self._agent_update_ids = {}
         return extracted
 
@@ -278,14 +283,14 @@ class SessionAgent:
         Raises:
             RuntimeError: If the store is requested and this agent cannot read it.
         """
-        shown_ids: Optional[List[str]] = None
+        shown_now: Optional[List[str]] = None
         if inputs is not None:
             request_inputs = _serializable(inputs)
         elif observation is _OMITTED:
             if self._visible_records is None:
                 raise RuntimeError("This agent cannot read the store.")
             shown = list(self._visible_records(self._agent_id))
-            shown_ids = [record.id for record in shown]
+            shown_now = [record.id for record in shown]
             request_inputs = {"records": [_record_view(record) for record in shown]}
         else:
             request_inputs = {"observation": _serializable(observation)}
@@ -318,7 +323,7 @@ class SessionAgent:
             if k not in ("provenance", "accountability")
         }
         request_clean = {k: v for k, v in request.items() if k != "tools"}
-        if shown_ids is not None:
+        if shown_now is not None:
             request_clean = dict(request_clean)
             request_clean["inputs"] = {}
             local_knowledge: Dict[str, Any] = {}
@@ -332,7 +337,7 @@ class SessionAgent:
             decision=decision,
             response=response,
             payload_type=self._payload_type,
-            sources=shown_ids,
+            sources=shown_now,
             audience=[self._agent_id],
             message=response.get("message"),
             recipients=response.get("recipients"),
@@ -444,6 +449,7 @@ class Session:
             agent_write_fn=agent_write_fn,
             state_hash_fn=resolved_hash_fn,
         )
+        self._views = LocalViews(shared_data) if LocalViews.supported(shared_data) else None
         self._wrapped_env: Optional[WrappedEnv] = None
         self._policy_registry: Optional[Any] = None
 
@@ -893,6 +899,9 @@ class Session:
         - "id": str, the agent identifier.
         - "policy": dict, the policy name and its params.
         - "metadata": dict, optional, for example {"explanation": "..."} for interpretability.
+        - "reads": dict, optional, limits on what decide reads from the store.
+          "kinds" is a list of record kinds, and "last_n" keeps only the most recent records.
+          Without it, the agent reads every record it may see.
 
         If registry is None, the session uses the one built by from_config.
         Config-driven setups therefore need no policy registry of their own.
@@ -913,6 +922,7 @@ class Session:
             if metadata:
                 policy = _wrap_policy_with_metadata(policy, metadata)
             agent_tools = config.get("tools") or {}
+            limits = _read_limits(config.get("reads"))
             agents[agent_id] = SessionAgent(
                 agent_id=agent_id,
                 policy=policy,
@@ -921,7 +931,9 @@ class Session:
                 goal=goal,
                 payload_type=payload_type,
                 tools=agent_tools,
-                visible_records=self.visible_records,
+                visible_records=(
+                    partial(self.decision_context, **limits) if limits else self.visible_records
+                ),
             )
         return agents
 
@@ -1005,7 +1017,7 @@ class Session:
         original = self._shared_data.read(decision_id)
         if original is None:
             raise KeyError(decision_id)
-        shown = list((original.provenance or {}).get("derived_from") or [])
+        shown = shown_ids(original, self._shared_data.read) or []
         if not shown:
             raise ValueError("the decision has no shown records to repeat")
         withheld = set(withhold or [])
@@ -1145,12 +1157,31 @@ class Session:
         Returns:
             The records that agent may read.
         """
-        all_records = (
-            list(self._shared_data.list())
-            if kind is None
-            else list(self._shared_data.listen(kind))
-        )
-        return self._records_visible_to(agent_id, all_records)
+        return self._read_visible(agent_id, None if kind is None else (kind,), None)
+
+    def _read_visible(
+        self,
+        agent_id: str,
+        kinds: Optional[tuple[str, ...]],
+        last_n: Optional[int],
+    ) -> List[SimpleRecord]:
+        """Return the visible records of some kinds, or the most recent of them.
+
+        The agent's local view is brought up to date first.
+        A store without positions is read in full instead.
+        """
+        if last_n == 0:
+            return []
+        if self._views is not None:
+            return self._views.read(self._read_scope(agent_id), kinds=kinds, last_n=last_n)
+        if kinds is not None and len(kinds) == 1:
+            records = list(self._shared_data.listen(kinds[0]))
+        else:
+            records = [
+                record for record in self._shared_data.list()
+                if kinds is None or record.kind in kinds
+            ]
+        return _last(self._records_visible_to(agent_id, records), last_n)
 
     def visible_page(
         self,
@@ -1236,21 +1267,18 @@ class Session:
         records: List[SimpleRecord],
     ) -> List[SimpleRecord]:
         """Keep the records one agent may read, by topology and then by audience."""
+        scope = self._read_scope(agent_id)
+        return [record for record in records if scope.allows(record)]
+
+    def _read_scope(self, agent_id: str) -> ReadScope:
+        """Return the authors one agent may read now, from the topology."""
         mode = self._topology.mode
-
         if mode == Topology.PEER_TO_PEER:
-            allowed: set[str] = {agent_id}
-            if agent_id in self._visibility:
-                allowed.update(self._visibility[agent_id])
-            records = [r for r in records if r.actor in allowed]
-        elif mode == Topology.FEDERATED and agent_id != self._hub_id:
-            records = [
-                r for r in records
-                if r.actor == self._hub_id
-                or (r.actor == agent_id and r.kind in ("agent_update", "message"))
-            ]
-
-        return [r for r in records if _in_audience(agent_id, r)]
+            peers = self._visibility.get(agent_id) or []
+            return ReadScope(agent_id, tuple(sorted({agent_id, *peers})))
+        if mode == Topology.FEDERATED and agent_id != self._hub_id:
+            return ReadScope(agent_id, (self._hub_id,), ("agent_update", "message"))
+        return ReadScope(agent_id)
 
     def decision_context(
         self,
@@ -1273,19 +1301,23 @@ class Session:
 
         This shapes what the agent may read.
         """
-        if kinds is None:
-            records = self.visible_records(agent_id)
-        elif isinstance(kinds, str):
-            records = self.visible_records(agent_id, kind=kinds)
+        if last_n is not None and last_n < 0:
+            raise ValueError("last_n must be >= 0")
+        if isinstance(kinds, str):
+            kinds = (kinds,)
+        if type(self).visible_records is Session.visible_records:
+            wanted = None if kinds is None else tuple(sorted(set(kinds)))
+            records = self._read_visible(agent_id, wanted, last_n)
         else:
-            kind_set = set(kinds)
-            records = [
-                rec for rec in self.visible_records(agent_id) if rec.kind in kind_set
-            ]
-        if last_n is not None:
-            if last_n < 0:
-                raise ValueError("last_n must be >= 0")
-            records = records[-last_n:] if last_n > 0 else []
+            # A subclass that narrows visible_records narrows this too.
+            if kinds is not None and len(kinds) == 1:
+                records = self.visible_records(agent_id, kind=kinds[0])
+            else:
+                records = [
+                    record for record in self.visible_records(agent_id)
+                    if kinds is None or record.kind in kinds
+                ]
+            records = _last(records, last_n)
         if summarise is not None:
             return summarise(records)
         return records
@@ -1349,10 +1381,42 @@ def _record_view(record: SimpleRecord) -> Dict[str, Any]:
     }
 
 
-def _in_audience(agent_id: str, record: SimpleRecord) -> bool:
-    """Return whether the audience of a record lets this agent read it."""
-    audience = record.audience
-    return not audience or agent_id == record.actor or agent_id in audience
+def _last(records: List[SimpleRecord], last_n: Optional[int]) -> List[SimpleRecord]:
+    """Return the most recent records, or every record when last_n is None."""
+    if last_n is None:
+        return records
+    return records[-last_n:] if last_n > 0 else []
+
+
+def _read_limits(reads: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    """Return the read limits of one agent config, checked.
+
+    Raises:
+        ValueError: If a key is unknown, kinds is not a list of names, or last_n is below 1.
+    """
+    if not reads:
+        return {}
+    unknown = set(reads) - {"kinds", "last_n"}
+    if unknown:
+        raise ValueError(f"unknown reads settings: {sorted(unknown)}")
+    kinds = reads.get("kinds")
+    if kinds is not None and (
+        not isinstance(kinds, (list, tuple))
+        or not kinds
+        or not all(isinstance(kind, str) for kind in kinds)
+    ):
+        raise ValueError("reads.kinds must be a list of record kinds")
+    last_n = reads.get("last_n")
+    if last_n is not None and (
+        isinstance(last_n, bool) or not isinstance(last_n, int) or last_n < 1
+    ):
+        raise ValueError("reads.last_n must be an integer of at least 1")
+    limits: Dict[str, Any] = {}
+    if kinds is not None:
+        limits["kinds"] = tuple(kinds)
+    if last_n is not None:
+        limits["last_n"] = last_n
+    return limits
 
 
 def _wrap_policy_with_metadata(

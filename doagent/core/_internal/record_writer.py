@@ -8,10 +8,12 @@ from __future__ import annotations
 
 import hashlib
 import json
-from typing import Any, Callable, Dict, Optional
+from contextlib import contextmanager
+from typing import Any, Callable, Dict, Iterator, List, NamedTuple, Optional, Sequence
 
 from ...interface.shared_data import SharedDataAdapter
 from ...records import SimpleRecord, new_accountability, new_provenance
+from ...records.shown import SHOWN_CHANGES, shown_changes
 from ..run_config import (
     RunConfig,
     should_include_explanation,
@@ -45,6 +47,18 @@ _HIDDEN_IN_MESSAGE = {
     "response",
 }
 """Keys that stay on the private decision and are dropped from a message."""
+
+
+FULL_LIST_EVERY = 50
+"""A full list of shown ids is stored at least once in this many decisions of an agent."""
+
+
+class _LastShown(NamedTuple):
+    """The previous shown list of one agent."""
+
+    decision_id: str
+    ids: List[str]
+    changes_since_full: int
 
 
 def default_state_hash(payload: Dict[str, Any]) -> str:
@@ -122,8 +136,74 @@ class RecordWriter:
         """
         self._shared_data = shared_data
         self._config = run_config
-        self._agent_write = agent_write_fn or shared_data.write
+        self._agent_write_fn = agent_write_fn
         self._state_hash_fn = state_hash_fn
+        self._last_shown: Dict[str, _LastShown] = {}
+        self._group: Optional[List[SimpleRecord]] = None
+        self._group_states: List[tuple[str, str]] = []
+
+    @contextmanager
+    def grouped(self) -> Iterator[None]:
+        """Store the environment records written inside the block together, when it ends.
+
+        Nothing is stored if the block raises.
+        """
+        self._group = []
+        self._group_states = []
+        try:
+            yield
+            records = self._group
+        finally:
+            self._group = None
+        self._write_now(records)
+        for state_hash, outcome_id in self._group_states:
+            self._index_state(state_hash, outcome_id)
+
+    def _index_state(self, state_hash: str, outcome_id: str) -> None:
+        """Remember the outcome of a state, after that outcome is stored."""
+        if self._group is not None:
+            self._group_states.append((state_hash, outcome_id))
+            return
+        indexer = getattr(self._shared_data, "index_outcome", None)
+        if callable(indexer):
+            indexer(state_hash, outcome_id)
+
+    def _store(self, records: Sequence[SimpleRecord]) -> None:
+        """Store environment records in order, or add them to the open group."""
+        if self._group is not None:
+            self._group.extend(records)
+            return
+        self._write_now(records)
+
+    def _write_now(self, records: Sequence[SimpleRecord]) -> None:
+        """Store records in order, together when the store supports it."""
+        write_many = getattr(self._shared_data, "write_many", None)
+        if callable(write_many):
+            write_many(records)
+            return
+        for record in records:
+            self._shared_data.write(record)
+
+    def _store_for_agent(self, records: Sequence[SimpleRecord]) -> None:
+        """Store the records of one decision, through the agent write function if there is one."""
+        if self._agent_write_fn is None:
+            self._write_now(records)
+            return
+        for record in records:
+            self._agent_write_fn(record)
+
+    def _shown_provenance(self, agent_id: str, sources: Sequence[str]) -> tuple[Dict[str, Any], int]:
+        """Return the provenance fields for a shown list, and the changes stored since a full list.
+
+        The full list goes in derived_from.
+        Otherwise only the changes since the agent's previous decision are stored.
+        """
+        last = self._last_shown.get(agent_id)
+        if last is not None and last.changes_since_full + 1 < FULL_LIST_EVERY:
+            changes = shown_changes(last.decision_id, last.ids, sources)
+            if changes is not None:
+                return {SHOWN_CHANGES: changes}, last.changes_since_full + 1
+        return {"derived_from": list(sources)}, 0
 
     def on_agent_decide(
         self,
@@ -151,8 +231,9 @@ class RecordWriter:
             decision: The request and the response.
             response: Optional extra fields from the policy, such as an explanation.
             payload_type: Optional label stored with the decision.
-            sources: Ids of the records shown for this decision.
+            sources: Ids of the records shown for this decision, in order.
                 Omit it to store no source list.
+                The record may hold only the changes since the agent's previous decision.
             audience: Ids of the agents allowed to read the decision.
                 Omit it to place no extra limit on readers.
             message: Public content for other agents.
@@ -177,10 +258,12 @@ class RecordWriter:
             if isinstance(resp, dict) and "reasoning" in resp:
                 decision = dict(decision)
                 decision["response"] = {k: v for k, v in resp.items() if k != "reasoning"}
+        changes_since_full = 0
         if should_include_provenance_accountability(level):
             provenance = new_provenance(agent=agent_id)
             if sources is not None:
-                provenance["derived_from"] = list(sources)
+                shown, changes_since_full = self._shown_provenance(agent_id, sources)
+                provenance.update(shown)
         else:
             provenance = {}
         accountability = new_accountability(owner=agent_id) if should_include_provenance_accountability(level) else {}
@@ -193,9 +276,9 @@ class RecordWriter:
             accountability=accountability,
             audience=list(audience or []),
         )
-        self._agent_write(record)
+        records = [record]
         if message is not None:
-            self._write_message(
+            records.append(self._message_record(
                 agent_id=agent_id,
                 message=message,
                 recipients=recipients,
@@ -203,10 +286,13 @@ class RecordWriter:
                 decision_id=record.id,
                 level=level,
                 accountability=accountability,
-            )
+            ))
+        self._store_for_agent(records)
+        if provenance and sources is not None:
+            self._last_shown[agent_id] = _LastShown(record.id, list(sources), changes_since_full)
         return record.id
 
-    def _write_message(
+    def _message_record(
         self,
         *,
         agent_id: str,
@@ -216,8 +302,8 @@ class RecordWriter:
         decision_id: str,
         level: int,
         accountability: Dict[str, Any],
-    ) -> None:
-        """Store the public message for one decision."""
+    ) -> SimpleRecord:
+        """Return the public message record for one decision."""
         if isinstance(recipients, str):
             raise TypeError("recipients must be a list of agent ids, not a single string")
         provenance = (
@@ -225,7 +311,7 @@ class RecordWriter:
             if should_include_provenance_accountability(level)
             else {}
         )
-        record = new_record(
+        return new_record(
             actor=agent_id,
             kind="message",
             payload=_message_payload(message, round_id),
@@ -233,7 +319,6 @@ class RecordWriter:
             accountability=accountability,
             audience=list(recipients or []),
         )
-        self._agent_write(record)
 
     def on_participation(
         self,
@@ -276,7 +361,7 @@ class RecordWriter:
             provenance=provenance,
             accountability=accountability,
         )
-        self._shared_data.write(record)
+        self._store([record])
         return record.id
 
     def on_addressed_observations(
@@ -316,7 +401,7 @@ class RecordWriter:
             if should_include_provenance_accountability(level)
             else {}
         )
-        record_ids: list[str] = []
+        records: list[SimpleRecord] = []
         for agent_id, observation in observations.items():
             record = new_record(
                 actor=env_actor,
@@ -329,9 +414,9 @@ class RecordWriter:
                 accountability=accountability,
                 audience=[str(agent_id)],
             )
-            self._shared_data.write(record)
-            record_ids.append(record.id)
-        return record_ids
+            records.append(record)
+        self._store(records)
+        return [record.id for record in records]
 
     def on_outcome_and_traces(
         self,
@@ -366,6 +451,7 @@ class RecordWriter:
 
         outcome_id = self._dedup_or_write_outcome(payload, env_actor, agent_update_ids, level)
 
+        traces: list[SimpleRecord] = []
         if should_write_trace(level):
             for agent_id in agent_ids:
                 agent_update_id = agent_update_ids.get(agent_id)
@@ -390,7 +476,8 @@ class RecordWriter:
                     provenance=trace_provenance,
                     accountability=trace_accountability,
                 )
-                self._shared_data.write(trace)
+                traces.append(trace)
+        self._store(traces)
 
         return outcome_id
 
@@ -440,12 +527,9 @@ class RecordWriter:
             accountability=outcome_accountability,
             audience=[env_actor],
         )
-        self._shared_data.write(outcome_record)
+        self._store([outcome_record])
 
         if self._state_hash_fn is not None:
-            state_hash = self._state_hash_fn(payload)
-            indexer = getattr(self._shared_data, "index_outcome", None)
-            if callable(indexer):
-                indexer(state_hash, outcome_record.id)
+            self._index_state(self._state_hash_fn(payload), outcome_record.id)
 
         return outcome_record.id
