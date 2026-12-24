@@ -3,7 +3,7 @@ author: "Christian Cabrera"
 created: "2026-12-24"
 id: "001A"
 last_updated: "2026-12-24"
-status: "Proposed"
+status: "Accepted"
 compressed: false
 related_requirements:
 - "0017"
@@ -29,7 +29,7 @@ title: "Baselines and Situations from Related Work"
 ## Status
 
 - [x] Proposed - Initial idea documented
-- [ ] Accepted - Approved, ready to start work
+- [x] Accepted - Approved, ready to start work
 - [ ] In Progress - Actively being implemented
 - [ ] Implemented - Work complete, awaiting verification
 - [ ] Closed - Verified and complete
@@ -43,7 +43,9 @@ The first is between styles: services as they are, services extended for agents,
 The second is between ways of recording what agents did.
 We implement each recording approach ourselves and cite the paper that inspired it.
 All recording approaches use the same run, so only the evidence differs.
-Two situations are added to the four studies: a planted false fact, and agents that join and leave.
+Each one is labelled by the style it belongs to, so records of both styles are compared in every game.
+Real service systems run on the scripted game only.
+Two situations are added: a true fact that is removed, and agents that join and leave.
 
 **Which requirements does this CIP address?** REQ-0017 and REQ-0018, with REQ-0003 and REQ-0004 for the tests of decentralisation and openness.
 
@@ -56,8 +58,8 @@ The paper has two sides.
 One is the evaluation, which goes from exact answers in a scripted game to cost at scale.
 The other is the architecture, which links how agents cooperate to a published style with explicit design decisions.
 The introduction argues that extending services is not enough and that multi-agent systems need a new style.
-Baselines that all record a DOAgent run cannot support that argument, because the style is the same in all of them.
-The comparison of styles is there for that reason.
+Baselines that all record a DOAgent run cannot support that argument alone, because the agents cooperate through the store in all of them.
+The comparison with real service systems is there for that reason.
 
 The recording baselines serve the first side.
 The comparison of styles serves the second.
@@ -92,6 +94,10 @@ These numbers are older than CIP-0016 and must be rerun.
 
 The extended version starts from the structured service trace of CIP-0015.
 Its fields are chosen from what Agentic Services Computing and Agentic Service-Oriented Computing ask for, and not from the DOAgent record.
+A service may log anything it sent, received, returned or enforced.
+That includes the chances an agent reports for each option, and the access rules with the time they changed.
+In CIP-0015 the service logs left out the reported chances, and some of the 162 DOAgent wins came from that choice.
+Those wins say nothing about the style.
 
 The versions are compared on:
 
@@ -106,18 +112,30 @@ If MARBLE does not support agents that join and leave, that is reported and no r
 The extended version may tie with DOAgent, because it can store the same information.
 The claim is then about what must be added and what comes by design.
 If it also does equally well with missing data and changing membership, the paper says a simpler alternative and not a required style.
-This comparison runs on the scripted game only, and the paper states that limit.
+
+Real service systems run on the scripted game only, and the paper states that limit.
+In a model-backed game, two live systems would hold different conversations, so a difference could come from chance.
+The other games compare service-style records instead, as described below.
+On the scripted game, the service-style records are checked against the logs of the real service systems.
+If both give the same answers there, that supports using the service-style records in the other games.
+If they differ, the difference is reported and the claim for the other games is reduced.
+Feeding the saved HiddenBench replies through real services is a possible later step, and it is not part of this plan.
 
 ### Recording baselines
 
-| Baseline | What it stores | Inspired by |
-|---|---|---|
-| Outputs only | What each agent said and did, without its inputs | Who&When, and the output-only setting of TraceElephant |
-| Full trace | The complete prompt and output of every call | TraceElephant |
-| Typed events, actions only | One structured event per action, in a hash chain | Agent Flight Recorder, and the OpenTelemetry baseline of Exhibit |
-| Typed events, with sources | The same events, plus the id and content hash of every source used | The context provenance field of Agent Flight Recorder |
-| Log position | The reader and how far the log had been read | GProM and Tango |
-| Signed receipts | The exact ordered list served, signed and chained | Proof of Context |
+| Baseline | What it stores | Style label | Inspired by |
+|---|---|---|---|
+| Outputs only | What each agent said and did, without its inputs | Services as they are | Who&When, and the output-only setting of TraceElephant |
+| Full trace | The complete prompt and output of every call | Extended services | TraceElephant |
+| Typed events, actions only | One structured event per action, in a hash chain | Extended services | Agent Flight Recorder, and the OpenTelemetry baseline of Exhibit |
+| Typed events, with sources | The same events, plus the id and content hash of every source used | Extended services, the strongest version | The context provenance field of Agent Flight Recorder |
+| Signed receipts | The exact ordered list served, signed and chained | Extended services, with a component that checks every read | Proof of Context |
+| Log position | The reader and how far the log had been read | Shared log, not service-style | GProM and Tango |
+
+The style labels are ours, and the cited papers do not use them.
+A baseline built from a DOAgent run is called a service-style record, and never a service-based system.
+Service-style records are split per agent, because each service keeps its own log.
+Answering a question about several agents then means joining several logs, and that cost is counted.
 
 The paper calls each one an implementation inspired by the cited work.
 It never presents one as a rerun of the authors' system.
@@ -144,35 +162,43 @@ Every baseline is asked the same questions:
 4. By what path did a fact reach an agent?
 5. Which decisions changed because of a fact?
 6. Who was allowed to read a record at that time?
+7. Which votes produced the group decision, and what had each voter been shown?
 
-Questions 2, 3 and 4 join several agents, and that is where a difference is expected.
-Question 5 needs replays as well as records.
+Questions 2, 3, 4 and 7 join several agents, and that is where a difference is expected.
+Question 5 needs replays as well as records, so it is scored separately from the others.
+Its score covers which decisions each baseline selects for replay, and how many replays that takes.
 
 An answer is scored as correct, wrong, or no answer because the evidence is missing.
 Exhibit inspired the third outcome.
 A baseline that says the evidence is missing is not counted as wrong.
 
-### Situation 1: a planted false fact
+### Situation 1: a true fact is removed
 
-One fact is changed before the run starts.
-The questions are who was shown it, who passed it on, and whose vote changed.
-The idea comes from AgentOutbreak, the benchmark in Proof of Context.
+One true fact is removed.
+The questions are who had been shown it, who passed it on, and whose vote changes without it.
+The ways of tracing the effect come from Proof of Context, which tests them on planted content.
 
-In the scripted game the same deal is run with and without the false fact.
+In the scripted game the same deal is run with and without the fact.
 The two runs give the exact set of changed votes.
 Four ways of finding that set are compared:
 
 - Flag every later decision.
-- Follow the recorded links from the false fact.
-- Replay every decision without the false fact.
+- Follow the recorded links from the fact.
+- Replay every decision without the fact.
 - Replay only the decisions that the links reach.
 
 Each one is scored by precision, recall and the number of decisions replayed.
 Proof of Context reports that following links alone already matched replay in its scaling runs.
 The same may happen here, and it is reported if it does.
 
-In model-backed games, two runs differ by chance as well as by the false fact.
-There, who was shown the fact is scored exactly, and its effect on a vote is estimated with paired repeats.
+In model-backed games, two runs differ by chance as well as by the removed fact.
+There, exposure is scored against the game's own reference, and the effect on a vote is estimated with paired repeats of one decision.
+The withholding test of CIP-0017 already does this for HiddenBench.
+
+No false fact is planted.
+In HiddenBench it would need extra games and could change the correct answer.
+In Traitors, the traitors can make false claims on their own, and the effect of their messages is estimated in the same way.
+The paper therefore does not claim an exact measurement of how false information spreads.
 
 ### Situation 2: agents that join and leave
 
@@ -181,16 +207,38 @@ The idea comes from the unreliable-membership test in ScaleMAS.
 ScaleMAS measures task results.
 Here the measure is whether the questions still have correct answers.
 
+Two choices are tested both ways:
+
+- A newcomer can read the earlier records, or only the records written after it joined.
+- An agent that leaves keeps its log available, or takes its log with it.
+
+The second choice matters most for records split per agent.
+With one shared store, the records of an agent that left stay in the store.
+With one store per process, the same loss can happen to DOAgent, and it is tested there too.
+
 The log-position baseline depends on the rules in force at each read, so this situation tests it directly.
+This situation runs without models, and the paper states that limit.
+
+### A larger scripted game
+
+The scripted game has three agents in a fixed ring, which is too few for joining and leaving.
+A larger version is added, and the three-agent version stays as the reference.
+The number of agents, facts and rounds already comes from a configuration.
+Joining and leaving needs a change to the rules, because the ring is fixed.
+The larger game keeps exact answers, because the rules still decide every vote.
+If its deals are too many to list, a fixed sample is used and its uncertainty is reported.
 
 ### Where each part runs
 
-| Study | Recording baselines | Situations |
-|---|---|---|
-| Scripted Hidden Profile | All, with exact answers, and the comparison of styles | Both |
-| HiddenBench campaign | All, from the records and traces of each game | False fact |
-| Traitors | All, with private channels | A traitor's false claim plays the role of the false fact |
-| Scale benchmark | All, for storage and time | Joining and leaving |
+| Study | Recording baselines | Real service systems | Situations |
+|---|---|---|---|
+| Scripted Hidden Profile | All six, with exact answers | Yes, as they are and extended | Both |
+| HiddenBench campaign | All six, from the records and traces of each game | No | Removed fact |
+| Traitors | All six, with private channels | No | Removed messages, including those of traitors |
+| Scale benchmark | All six, for storage and time | No | Joining and leaving |
+
+The six recording baselines run in every study.
+Only the real service systems are limited to the scripted game.
 
 The HiddenBench pilot keeps its frozen protocol.
 The baselines start with the campaign.
@@ -204,7 +252,8 @@ If they are also computed on pilot data, that result is labelled exploratory.
 - Code answers a question whenever the evidence allows it.
 - A judge model reads the full trace and the outputs, and the full trace is also read by code.
 - Text matching is the same for every baseline that needs it.
-- Each baseline is tuned on the scripted game only, before the model-backed runs.
+- Each baseline is tuned on the scripted game only, and then used unchanged in the other studies.
+- Service-style records may hold the reported chances and the access rules, as the extended services do.
 - The questions and scoring rules are fixed before the results are seen.
 
 ### Expected ties
@@ -233,8 +282,8 @@ It does not claim that the cited systems would score the same as our versions of
 
 1. Fix the questions and the scoring rules.
 2. Build the baselines on the scripted game and check them against the exact answers.
-3. Rerun the MARBLE version, build the extended version, and compare the three styles.
-4. Add the false fact, then joining and leaving, to the scripted game.
+3. Rerun the MARBLE version, build the extended version, compare the three versions, and check the service-style records against them.
+4. Add the removed fact, then the larger scripted game with joining and leaving.
 5. Measure storage and time in the scale benchmark.
 6. Run the baselines in the HiddenBench campaign and in Traitors.
 7. Repeat the scripted game and the scale benchmark with one store per process, after that part of CIP-0019 exists.
@@ -249,7 +298,9 @@ Saved runs and the frozen pilot do not change.
 - On the scripted game, each baseline gives the exact answer wherever its evidence allows one.
 - A baseline returns no answer when its evidence is removed.
 - The log-position baseline rebuilds the same shown lists as the stored ones, with fixed rules, changing rules and read limits.
-- The run with the false fact and the run without it differ only through that fact.
+- The run with the fact and the run without it differ only through that fact.
+- The service-style records and the logs of the real service systems are compared question by question on the scripted game.
+- The larger scripted game gives the same answers as the current one when it is configured with the same three agents.
 - The extended service version gives the exact answer wherever its added records allow one.
 - Building the baselines does not change what any agent is shown.
 
@@ -265,8 +316,10 @@ Saved runs and the frozen pilot do not change.
 - [ ] Questions and scoring rules fixed
 - [ ] Baselines on the scripted game
 - [ ] Comparison of styles on the scripted game
-- [ ] False fact in the scripted game
-- [ ] Joining and leaving in the scripted game
+- [ ] Service-style records checked against the real service systems
+- [ ] Removed fact in the scripted game
+- [ ] Larger scripted game
+- [ ] Joining and leaving in the larger scripted game
 - [ ] Storage and time in the scale benchmark
 - [ ] Baselines in the HiddenBench campaign
 - [ ] Baselines in Traitors
@@ -293,4 +346,10 @@ Saved runs and the frozen pilot do not change.
 
 CIP drafted after the search of related work.
 The comparison of styles was added, because the recording baselines cannot test the argument for a new style.
+
+After a first review, each recording baseline has a style label, and the group decision question was added.
+The planted false fact was replaced by removing a true fact.
+A larger scripted game was added for joining and leaving.
+The plan now says that the recording baselines run in every study, and the real service systems on the scripted game only.
+The new version was reviewed and accepted on the same day.
 No code is authorised by this document alone.

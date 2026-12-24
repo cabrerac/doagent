@@ -52,8 +52,6 @@ Report what the evidence supports for each wrong vote, including when it is inco
 - [ ] A tie between the judge and the query is reported as a tie.
 - [ ] Mention matching is scored on a hand-checked sample.
 - [ ] The campaign, not the pilot, compares the baselines of CIP-001A on the same games.
-- [ ] The campaign includes games with a planted false fact.
-
 ## Implementation Notes
 
 Pilot target: 5 January 2027.
