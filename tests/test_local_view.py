@@ -236,8 +236,8 @@ class GroupedWriteTests(unittest.TestCase):
         for agent in env.agents:
             session.record_decision(agent, 0, {"choice": {}, "message": "hi"}, 1)
         env.step({})
-        # Two observations at reset, a decision with its message twice, then the step.
-        self.assertEqual(sizes, [2, 2, 2, 5])
+        # The visibility rules and two observations at reset, a decision with its message twice, then the step.
+        self.assertEqual(sizes, [3, 2, 2, 5])
 
     def test_a_failed_step_stores_nothing(self):
         """A failure while the step is being recorded leaves no part of it behind."""
@@ -255,7 +255,9 @@ class GroupedWriteTests(unittest.TestCase):
                     writer.on_addressed_observations(
                         observations={"a": 1}, round_id=1, env_actor="env",
                     )
-                    self.assertEqual(len(list(store.list())), 1)
+                    self.assertEqual(
+                        [record.kind for record in store.list()], ["visibility", "observation"],
+                    )
 
     def test_a_state_is_not_indexed_when_its_outcome_was_not_stored(self):
         store = InMemorySharedData()

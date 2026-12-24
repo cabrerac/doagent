@@ -110,6 +110,35 @@ The registry DTO (`ParticipationRecord`) is not this envelope. Session dual-writ
 
 ---
 
+### 3.4 visibility
+
+**Role:** The rules that decide which agent may read whose records.
+Together with the log, they let a reader work out what an agent could read at any moment.
+
+**When written:** At logging levels 1 and 2.
+The session writes one record just before its first other record.
+It writes another only when the rules change, for example when an agent joins or leaves a peer-to-peer session.
+Opening a session without writing to it stores nothing.
+
+**Payload:**
+
+| Key | Type | Required | Description |
+|-----|------|----------|-------------|
+| `topology` | `str` | Yes | `centralised`, `federated` or `peer_to_peer` |
+| `peers` | `Dict[str, List[str]]` | Peer-to-peer only | The authors each agent may read, besides itself |
+| `hub_id` | `str` | Federated only | Id of the hub |
+
+**Envelope:** `actor` and `audience` are both `doagent.session`, so no agent is shown this record.
+Analysts read it with `session.inspect("visibility")`.
+
+**What it does not cover:** The `reads` limits of an agent are not stored here.
+Rules that a subclass of `Session` adds by overriding `visible_records` are not stored either.
+The shown list of a decision covers both, because it holds what was really shown.
+
+An unknown topology name raises a `ValueError`.
+
+---
+
 ## 4. Record Kinds — Environment Side
 
 ### 4.1 environment_outcome
@@ -146,6 +175,7 @@ agent_update  contains  local_knowledge, decision (decision contains optional ex
 trace         ──→  from: env_outcome, to: env_outcome, enabled_by: agent_update
 environment_outcome  contains  reward, env_status
 participation  event log of join / leave / update (registry is a per-run index, not this record)
+visibility     rules in force for the records that follow it, until the next visibility record
 ```
 
 **Trace graph:** Traces form a directed graph. Nodes = environment outcomes (states). Edges = traces with `enabled_by` agent_update. State deduplication: equivalent states (by hash) reuse the same outcome id; multiple traces can point to the same outcome.
@@ -206,7 +236,7 @@ The first environment outcome (before any agent acts) uses the fixed id `"initia
 | Level | Purpose | What is stored |
 |-------|---------|----------------|
 | **0** | Communication | agent_update (with local_knowledge, decision), environment_outcome; **participation** when enabled |
-| **1** | Traceability, accountability | Level 0 + trace + provenance and accountability on envelope |
+| **1** | Traceability, accountability | Level 0 + trace + visibility + provenance and accountability on envelope |
 | **2** | Interpretability | Level 1 + `decision.explanation` + `decision.response.reasoning` populated |
 
 At Level 0: agent_update has local_knowledge and decision (no explanation, no reasoning, no provenance).
@@ -289,6 +319,7 @@ The shared data model serves **two complementary roles**:
 | **World log** | Environment | Analysts, dashboards, post-hoc tooling | `environment_outcome`, `trace` |
 | **Agent exchange medium** | Agents | Other agents (via `visible_records`) | `agent_update` |
 | **Openness / membership** | Session (on join/leave/update) | Analysts via `inspect`; agents via `visible_records` if they listen for this kind | `participation` |
+| **Visibility rules** | Session (at the start and on each change) | Analysts via `inspect`. Never agents | `visibility` |
 
 Both roles use the same record envelope, adapters, and logging levels. The `kind` field distinguishes what the record represents; the `actor` field identifies who produced it. The environment is a data producer (not a decision-maker) that writes outcome records using the same envelope as agents.
 

@@ -49,6 +49,10 @@ _HIDDEN_IN_MESSAGE = {
 """Keys that stay on the private decision and are dropped from a message."""
 
 
+RULES_ACTOR = "doagent.session"
+"""Author and only reader of visibility records, so that no agent is shown them."""
+
+
 FULL_LIST_EVERY = 50
 """A full list of shown ids is stored at least once in this many decisions of an agent."""
 
@@ -121,6 +125,7 @@ class RecordWriter:
         *,
         agent_write_fn: Optional[Callable[[SimpleRecord], None]] = None,
         state_hash_fn: Optional[StateHashFn] = None,
+        visibility_rules: Optional[Callable[[], Dict[str, Any]]] = None,
     ) -> None:
         """Initialise with shared data and run config.
 
@@ -133,11 +138,16 @@ class RecordWriter:
             state_hash_fn: Optional.
                 If provided, enables state deduplication for environment outcomes.
                 Receives the outcome payload dict and must return a hex digest string.
+            visibility_rules: Optional.
+                Returns the visibility rules in force now.
+                If provided, the rules are stored before the first record, at logging levels 1 and 2.
         """
         self._shared_data = shared_data
         self._config = run_config
         self._agent_write_fn = agent_write_fn
         self._state_hash_fn = state_hash_fn
+        self._visibility_rules = visibility_rules
+        self._stored_rules: Optional[Dict[str, Any]] = None
         self._last_shown: Dict[str, _LastShown] = {}
         self._group: Optional[List[SimpleRecord]] = None
         self._group_states: List[tuple[str, str]] = []
@@ -175,20 +185,60 @@ class RecordWriter:
             return
         self._write_now(records)
 
+    def on_visibility_change(self) -> None:
+        """Store the visibility rules again if they differ from the ones stored last."""
+        if self._stored_rules is not None:
+            self._write_to_store(self._new_rules())
+
+    def _new_rules(self) -> List[SimpleRecord]:
+        """Return a record of the current visibility rules, or nothing if they are already stored."""
+        level = self._config.logging_level
+        if self._visibility_rules is None or not should_include_provenance_accountability(level):
+            return []
+        rules = self._visibility_rules()
+        if rules == self._stored_rules:
+            return []
+        return [new_record(
+            actor=RULES_ACTOR,
+            kind="visibility",
+            payload=rules,
+            provenance=new_provenance(agent=RULES_ACTOR),
+            accountability=new_accountability(owner=RULES_ACTOR),
+            audience=[RULES_ACTOR],
+        )]
+
     def _write_now(self, records: Sequence[SimpleRecord]) -> None:
-        """Store records in order, together when the store supports it."""
+        """Store records in order, together when the store supports it.
+
+        The visibility rules go first when none are stored yet.
+        """
+        if not records:
+            return
+        if self._stored_rules is None:
+            records = [*self._new_rules(), *records]
+        self._write_to_store(records)
+
+    def _write_to_store(self, records: Sequence[SimpleRecord]) -> None:
+        """Pass records to the store in order, and remember visibility rules once they are stored."""
+        if not records:
+            return
         write_many = getattr(self._shared_data, "write_many", None)
         if callable(write_many):
             write_many(records)
-            return
+        else:
+            for record in records:
+                self._shared_data.write(record)
         for record in records:
-            self._shared_data.write(record)
+            if record.kind == "visibility":
+                self._stored_rules = record.payload
 
     def _store_for_agent(self, records: Sequence[SimpleRecord]) -> None:
         """Store the records of one decision, through the agent write function if there is one."""
         if self._agent_write_fn is None:
             self._write_now(records)
             return
+        if self._stored_rules is None:
+            self._write_to_store(self._new_rules())
         for record in records:
             self._agent_write_fn(record)
 

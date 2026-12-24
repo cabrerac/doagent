@@ -428,6 +428,7 @@ class Session:
         self._shared_data = shared_data
         self._config = run_config or RunConfig()
         self._topology = topology or TopologyConfig()
+        _topology_mode(self._topology.mode)
         self._visibility = {
             key: list(peers) for key, peers in (visibility or {}).items()
         }
@@ -448,6 +449,7 @@ class Session:
             self._config,
             agent_write_fn=agent_write_fn,
             state_hash_fn=resolved_hash_fn,
+            visibility_rules=self._visibility_rules,
         )
         self._views = LocalViews(shared_data) if LocalViews.supported(shared_data) else None
         self._wrapped_env: Optional[WrappedEnv] = None
@@ -582,6 +584,17 @@ class Session:
         if registry is not None:
             members = [rec.agent_id for rec in registry.list()]
         self._visibility = hook(event, agent_id, members, self._visibility)
+        self._record_writer.on_visibility_change()
+
+    def _visibility_rules(self) -> Dict[str, Any]:
+        """Return the topology settings that decide who may read whom now."""
+        mode = _topology_mode(self._topology.mode)
+        rules: Dict[str, Any] = {"topology": mode.value}
+        if mode == Topology.PEER_TO_PEER:
+            rules["peers"] = {key: list(peers) for key, peers in self._visibility.items()}
+        elif mode == Topology.FEDERATED:
+            rules["hub_id"] = self._hub_id
+        return rules
 
     def _publish_hub_membership(self, event: str, agent_id: str) -> None:
         """In federated mode, ask the hub hook what extra records to write."""
@@ -686,7 +699,7 @@ class Session:
         Outcomes, traces, and agent decisions can all be read back after a run.
 
         Args:
-            kind: One of "outcome", "trace", "agent_update", or "participation".
+            kind: Record kind, such as "outcome", "trace", "agent_update", "participation", or "visibility".
 
         Returns:
             List of records of that kind.
@@ -725,7 +738,12 @@ class Session:
         - participation_registry: a registry instance, which overrides participation: True.
         - hub_id: str, default "hub".
         - state_hash_fn: callable for deduplication, default default_state_hash.
+
+        Raises:
+            ValueError: If the storage type or the topology mode is unknown, or a storage setting is missing.
         """
+        topo_cfg = config.get("topology") or {}
+        topology = TopologyConfig(mode=_topology_mode(topo_cfg.get("mode") or "centralised"))
         from .adapters import InMemorySharedData, FileSharedData, NoOpSharedData, SqliteSharedData
 
         sd_cfg = config.get("shared_data") or {}
@@ -827,13 +845,6 @@ class Session:
         level = rc_cfg.get("logging_level", 2)
         run_config = RunConfig(logging_level=level)
 
-        topo_cfg = config.get("topology") or {}
-        mode_str = (topo_cfg.get("mode") or "centralised").lower()
-        try:
-            mode = Topology(mode_str)
-        except ValueError:
-            mode = Topology("centralised")
-        topology = TopologyConfig(mode=mode)
         visibility = topo_cfg.get("visibility") or None
         on_membership_change = topo_cfg.get("on_membership_change")
         on_hub_membership = topo_cfg.get("on_hub_membership")
@@ -1331,6 +1342,19 @@ class Session:
     def topology(self) -> TopologyConfig:
         """The configured topology."""
         return self._topology
+
+
+def _topology_mode(mode: Any) -> Topology:
+    """Return the topology for a mode name, in any letter case.
+
+    Raises:
+        ValueError: If the name is not a known topology mode.
+    """
+    try:
+        return Topology(str(getattr(mode, "value", mode)).lower())
+    except ValueError:
+        known = ", ".join(repr(item.value) for item in Topology)
+        raise ValueError(f"topology mode must be one of {known}. Got {mode!r}") from None
 
 
 def _encode_visible_cursor(adapter_cursor: Optional[str], skip: int) -> str:
