@@ -9,6 +9,7 @@ category: "features"
 related_cips:
 - "0018"
 - "0019"
+- "001A"
 owner: "Christian Cabrera"
 dependencies:
 - "2026-12-23_bounded-reads-and-sqlite-adapter"
@@ -39,8 +40,12 @@ The benchmark makes no model calls.
 - [ ] The log-position baseline is measured beside the three stored forms.
 - [ ] The log-position baseline is checked with rules that stay fixed, rules that change, and agents with `reads` limits.
 - [ ] The full-trace baseline is measured for storage beside the shown lists.
+- [ ] The other baselines of CIP-001A are measured for storage and recording time: outputs only, typed events with and without sources, and signed receipts.
+- [ ] A run with agents joining and leaving reports the size of the visibility records and the time per decision.
 - [ ] Agents that read their full view are compared with agents that read the last N records.
-- [ ] The setups are one process, several processes, and several machines.
+- [ ] The setups are one process, several processes with one store, and several processes with one store each.
+- [ ] With separate stores, the records and bytes sent between processes are reported.
+- [ ] A run on several machines is reported if it is done, and named as future work if not.
 - [ ] Figures for the paper are drawn from the saved tables.
 - [ ] No model call is made.
 
@@ -52,10 +57,12 @@ CIP-0018 replaces those copies with record ids.
 Make that change before running the benchmark.
 The benchmark should show how both formats grow with rounds and agents.
 
-### The two baselines
+### The baselines
 
-Both baselines are ways of recording, written by us.
-They stand for a family of systems, and are not reruns of those systems.
+The baselines are ways of recording, written by us.
+Each one is inspired by a cited paper, and is not a rerun of that system.
+The full list and the rules for a fair comparison are in CIP-001A.
+The two below need extra care in this benchmark.
 
 Log position: store only the log position and the reader for each decision.
 Work out the shown list later from the log and the `visibility` records.
@@ -66,12 +73,16 @@ The `reads` limits of an agent are not in the `visibility` record, so the baseli
 
 Full trace: store the complete prompt of every model call, with message ids.
 TraceElephant logs complete inputs in the same way: https://arxiv.org/abs/2604.22708
-The question-answering part of this baseline belongs to the HiddenBench and Traitors studies, because this benchmark makes no model calls.
+Each peer-to-peer join or leave stores the whole peer map again.
+The benchmark should show how that grows with the number of agents.
+
+The question-answering part of the full-trace baseline belongs to the HiddenBench and Traitors studies, because this benchmark makes no model calls.
 
 ## Related
 
 - CIP: [0018](../../cip/cip0018_scalable-store-and-benchmarks.md)
 - CIP: [0019](../../cip/cip0019_local-views-and-shared-log.md)
+- CIP: [001A](../../cip/cip001A_baselines-from-related-work.md)
 - Requirement: REQ-0018
 
 ## Progress Updates
@@ -90,3 +101,4 @@ The setups with several processes and machines wait on `2026-12-23_agents-in-sev
 
 The session now stores its visibility rules, which the log-position baseline needs.
 The two baselines were added to the criteria.
+The remaining baselines of CIP-001A, joining and leaving, and one store per process were added later the same day.

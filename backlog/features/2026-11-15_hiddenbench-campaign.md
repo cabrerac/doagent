@@ -4,10 +4,11 @@ title: "Run the HiddenBench pilot and campaign"
 status: "In Progress"
 priority: "High"
 created: "2026-11-15"
-last_updated: "2026-12-23"
+last_updated: "2026-12-24"
 category: "features"
 related_cips:
 - "0017"
+- "001A"
 owner: "Christian Cabrera"
 dependencies:
 - "2026-11-15_trace-export-and-judge"
@@ -50,6 +51,8 @@ Report what the evidence supports for each wrong vote, including when it is inco
 - [ ] Overlapping or unsupported diagnoses are reported as insufficient evidence.
 - [ ] A tie between the judge and the query is reported as a tie.
 - [ ] Mention matching is scored on a hand-checked sample.
+- [ ] The campaign, not the pilot, compares the baselines of CIP-001A on the same games.
+- [ ] The campaign includes games with a planted false fact.
 
 ## Implementation Notes
 
@@ -79,6 +82,7 @@ If the pilot is used to tune the judge or scoring, report it as exploratory and 
 ## Related
 
 - [Evaluation design, measures and literature](../../cip/cip0017_link-questions-two-scenarios.md)
+- [Baselines and situations from related work](../../cip/cip001A_baselines-from-related-work.md)
 
 ## Progress Updates
 
@@ -183,3 +187,14 @@ Measure on the commit that captured the games.
 Report accuracy, abstentions and cost for each reading.
 Conditional entropy of the cause is not reported here, because a model's vote has no known true cause.
 If the pilot passes its gate, the campaign adds more tasks and a second open model.
+
+### 2026-12-24
+
+All 72 discussion turns of `hiddenbench_kimi_capture_5d7fd7ca5d0f49f58bb6c742f7dd0f05` were reviewed by hand.
+The review file is `output/hiddenbench_review_5d7fd7ca.json`, and the scoring code accepts it.
+Every turn is marked as bundled, so a changed vote can be credited to a removed message and not to one fact alone.
+The fundraising claim was stated in one of the 24 hiring turns.
+Next: copy the review file to the VM and run the measurement on commit `849b472`, with 5 repeats and at most 700 attempts.
+The native check follows.
+The frozen pilot protocol is unchanged.
+The baselines of CIP-001A start with the campaign.

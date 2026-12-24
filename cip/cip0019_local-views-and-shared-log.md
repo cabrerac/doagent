@@ -2,7 +2,7 @@
 author: "Christian Cabrera"
 created: "2026-12-23"
 id: "0019"
-last_updated: "2026-12-23"
+last_updated: "2026-12-24"
 status: "In Progress"
 compressed: false
 related_requirements:
@@ -14,6 +14,7 @@ related_cips:
 - "0003"
 - "0016"
 - "0018"
+- "001A"
 tags:
 - cip
 - shared-data
@@ -39,6 +40,7 @@ title: "Local Views over a Shared Log"
 Each agent gets a local view of the store that is refreshed with only the new records.
 A decision stores the changes to its shown list instead of the full list.
 The same log can then be shared by several processes or machines.
+After that, each process can have its own store and read from the stores its topology allows.
 
 **Which requirements does this CIP address?** REQ-0018, building on REQ-0002, REQ-0003 and REQ-0016.
 
@@ -95,14 +97,41 @@ This part is designed but not yet approved for implementation.
 The environment writes a round record, and agents read only up to it, so timing does not change what they see.
 The environment collects decisions and actions from the store.
 Membership is fixed, machines are trusted, and a missed timeout is an error.
-All agents still share one store.
-Splitting the store itself stays out of scope.
+All agents still share one store, so the agents are separate but the data is not.
+
+### 6. One store per process
+
+This part is an outline and is not yet approved for implementation.
+Decentralisation is logical and physical, and parts 1 to 5 give only the logical side for the data.
+Here the topology also decides where the data lives:
+
+- Centralised: one store for every agent.
+- Federated: each agent has its own store and reads from the store of the hub.
+- Peer-to-peer: each agent has its own store and reads from the stores of its peers.
+
+An agent writes only to its own store.
+The environment has its own store too, and the same reading rules apply to it.
+A reader keeps one position for each store it reads, and refreshes its local view from each of them.
+The process that owns a record checks topology and audience before it sends the record.
+A private record therefore never leaves its process for the wrong reader.
+
+There is no single order across stores.
+Rounds give the order that matters: an agent reads only records from completed rounds or earlier turns.
+Within a round, a fixed rule orders the records, so that a run can be repeated.
+Record ids are unique across stores, so links between records still work.
+After the run the stores are joined for analysis.
+
+The first version runs on one machine.
+It does not handle a process that crashes.
+Joining and leaving across processes comes later, because the participation registry lives in one session.
 
 ## Implementation Plan
 
 1. Positions, local views, shown lists as changes, and grouped writes, in one process.
-2. Several processes or machines that share one store.
-3. The scale benchmark of CIP-0018, in three setups: one process, several processes, and several machines.
+2. Several processes that share one store.
+3. One store per process, with the topology deciding who reads from whom.
+4. The scale benchmark of CIP-0018, in each of these setups.
+5. A run on several machines, once both setups work on one machine.
 
 ## Backward Compatibility
 
@@ -116,6 +145,8 @@ Code that reads `derived_from` directly on decisions must use `shown_ids`.
 - Views equal a plain filter of the whole store, in every topology, on every adapter, while records and links change.
 - Every decision rebuilds the exact list its policy received, and a repeat gets the same input in the same order.
 - Several real processes write to one file directory and to one SQLite file, and no record is lost or skipped.
+- The same run gives the same shown lists in one process, with one shared store, and with one store per process.
+- With separate stores, a private record is never sent to an agent that may not read it.
 - Hidden Profile scores do not change.
 
 ## Related Requirements
@@ -128,8 +159,10 @@ Code that reads `derived_from` directly on decisions must use `shown_ids`.
 ## Implementation Status
 
 - [x] Positions, local views, shown lists as changes, and grouped writes
-- [ ] Several processes or machines that share one store
-- [ ] Scale benchmark in three setups
+- [ ] Several processes that share one store
+- [ ] One store per process
+- [ ] Scale benchmark in each setup
+- [ ] A run on several machines
 
 ## References
 
@@ -149,3 +182,8 @@ The time per decision with SQLite in round 40 fell from 389 ms to 12 ms.
 The stored shown ids fell from 663,600 to 32,970.
 With memory the time per decision did not change, about 4.6 ms in round 40, because each policy still receives a copy of its whole view.
 Limiting each agent to its last 50 records brought that to 0.2 ms.
+
+### 2026-12-24
+
+Splitting the store moved into scope as part 6, so that decentralisation is physical as well as logical.
+The several-process parts still need a detailed design and approval before any code.
