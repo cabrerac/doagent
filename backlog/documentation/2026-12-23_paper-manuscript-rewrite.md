@@ -39,7 +39,11 @@ Test that claim in four studies: the scripted Hidden Profile game, LLM HiddenBen
 
 - [x] The October proposal text is kept for reference, in commit 3cc8c94 of the paper repository.
 - [x] Each section file has its structure, writing notes, and the earlier text that still applies.
-- [ ] The target venue is chosen.
+- [x] The target venue is chosen: JAAMAS, with TOSEM as the backup.
+- [ ] The deadline of the JAAMAS collection on engineering multi-agent systems is confirmed with its guest editors.
+- [ ] The paper is moved from the AAMAS 2027 template to the JAAMAS template.
+- [ ] The JAAMAS information sheet is written: main claim, evidence, closest related papers, and earlier publications.
+- [ ] After the HiddenBench campaign, a decision is made on Nature Machine Intelligence.
 - [ ] The manuscript states the claim and says what it adds to Geradts (arXiv 2612.35142), who already formalises non-identifiable origins.
 - [ ] The introduction follows the six steps below: problem, cause, current answer, why that is not enough, our answer, evidence.
 - [ ] The paper does not say that services cannot be audited.
@@ -119,3 +123,6 @@ The comparison with baselines from related work was added.
 The order of the introduction was corrected: it starts from the problem and not from data-orientation.
 The section files of the paper now hold structure, notes and reused text.
 No new paper text was drafted.
+
+JAAMAS was chosen as the target journal.
+The reasons and the other venues are in the venues file of the diary.

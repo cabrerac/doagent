@@ -8,11 +8,14 @@ last_updated: "2026-12-23"
 category: "features"
 related_cips:
 - "0017"
+- "001A"
 owner: "Christian Cabrera"
 dependencies:
 - "2026-11-15_trace-export-and-judge"
 - "2026-11-15_decision-repeat"
 - "2026-11-15_record-audience"
+- "2026-12-24_audit-questions-and-scoring"
+- "2026-12-24_recording-baselines"
 tags:
 - backlog
 - evaluation
@@ -43,6 +46,11 @@ Measure how often an originally wrong faithful vote becomes correct when visible
 - [ ] Accuracy, cost of answering, and cost of recording are reported for each reading.
 - [ ] The call budget is fixed before the campaign.
 - [ ] Werewolf is not rerun as a scored scenario.
+- [ ] The six recording baselines of CIP-001A are built from the same games, with the same reading permissions.
+- [ ] The baselines are used as tuned on the scripted game, with no further tuning.
+- [ ] The seven questions of CIP-001A are asked of each baseline and of DOAgent.
+- [ ] Private night talk stays hidden from every reader that is not allowed to see it.
+- [ ] A tie with a baseline is reported as a tie.
 
 ## Implementation Notes
 
@@ -60,6 +68,7 @@ It is not proof of deception, and an unchanged vote does not establish that the 
 ## Related
 
 - [Evaluation design, measures and literature](../../cip/cip0017_link-questions-two-scenarios.md)
+- [Baselines and situations from related work](../../cip/cip001A_baselines-from-related-work.md)
 
 ## Progress Updates
 
@@ -80,3 +89,7 @@ The environment, licence check, pilot and campaign remain open.
 Traitors is confirmed in scope for the paper as the third evaluation pillar.
 It uses ten agents, private traitor-only audience records, and matched counterfactual withholding.
 The immediate next step is the licence check of the published rules and prompts, before the environment is built.
+
+### 2026-12-24
+
+The six recording baselines and the seven questions of CIP-001A were added.

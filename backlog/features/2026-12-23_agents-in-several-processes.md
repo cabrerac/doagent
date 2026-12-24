@@ -12,6 +12,7 @@ related_cips:
 owner: "Christian Cabrera"
 dependencies:
 - "2026-12-23_local-views-and-shown-changes"
+- "2026-12-24_recording-baselines"
 tags:
 - backlog
 - shared-data
@@ -51,6 +52,9 @@ The environment collects decisions and actions from the store.
 - [ ] The same run gives agents the same shown records as in step 1.
 - [ ] The stores can be joined after the run, and every link still resolves.
 - [ ] The records and bytes sent between processes are counted.
+- [ ] The seven questions of CIP-001A are asked again on the joined stores, for DOAgent and the six baselines.
+- [ ] The questions are asked again with the store of one agent missing, as if that agent had left and taken it.
+- [ ] Answers lost by DOAgent in that case are reported beside those lost by the baselines.
 
 ### Both steps
 
@@ -63,6 +67,7 @@ Step 1 alone does not decentralise the data, so the paper needs step 2 for the c
 The design of each step is shown and approved before its code is written.
 Joining and leaving across processes comes after fixed membership works.
 The participation registry lives in the memory of one session, so that part needs its own design.
+The test with a missing store does not need it, because the store is removed after the run.
 
 The survey of data-oriented architecture describes this target.
 Components store chunks of the shared data, use local data first, and then ask their peers.
@@ -85,3 +90,4 @@ Not started.
 Splitting the store moved into scope as step 2, and the priority was raised to High.
 Not started.
 Next: agree the design of step 1.
+The seven questions of CIP-001A and the test with a missing store were added to step 2.

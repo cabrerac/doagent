@@ -3,7 +3,7 @@ author: "Christian Cabrera"
 created: "2026-12-24"
 id: "001A"
 last_updated: "2026-12-24"
-status: "Accepted"
+status: "In Progress"
 compressed: false
 related_requirements:
 - "0017"
@@ -30,7 +30,7 @@ title: "Baselines and Situations from Related Work"
 
 - [x] Proposed - Initial idea documented
 - [x] Accepted - Approved, ready to start work
-- [ ] In Progress - Actively being implemented
+- [x] In Progress - Actively being implemented
 - [ ] Implemented - Work complete, awaiting verification
 - [ ] Closed - Verified and complete
 - [ ] Rejected - Will not be implemented
@@ -96,8 +96,12 @@ The extended version starts from the structured service trace of CIP-0015.
 Its fields are chosen from what Agentic Services Computing and Agentic Service-Oriented Computing ask for, and not from the DOAgent record.
 A service may log anything it sent, received, returned or enforced.
 That includes the chances an agent reports for each option, and the access rules with the time they changed.
-In CIP-0015 the service logs left out the reported chances, and some of the 162 DOAgent wins came from that choice.
-Those wins say nothing about the style.
+In CIP-0015 the service logs left out the reported chances.
+Of the 162 wins, 144 asked about those chances.
+The other 18 asked which votes produced the group decision.
+Those wins say little about the style, because a service could log the chances and the votes.
+With complete records, ties are expected on this game.
+Differences are more likely when logs are missing, when agents come and go, or when models paraphrase.
 
 The versions are compared on:
 
@@ -168,9 +172,37 @@ Questions 2, 3, 4 and 7 join several agents, and that is where a difference is e
 Question 5 needs replays as well as records, so it is scored separately from the others.
 Its score covers which decisions each baseline selects for replay, and how many replays that takes.
 
+Answers name agents, rounds and facts, and never record identifiers.
+That way no baseline is at an advantage from the names DOAgent happens to use.
+Each answer takes one form:
+
+| Question | Answer form |
+|---|---|
+| 1 | The set of facts shown before the decision |
+| 2 | The set of agents shown the fact before voting |
+| 3 | The set of facts held and never sent, possibly empty |
+| 4 | The ordered steps that carried the fact, or an empty path if it never arrived |
+| 5 | The set of votes that change |
+| 6 | The set of agents allowed to read the record then |
+| 7 | The votes, with the set of facts shown to each voter |
+
 An answer is scored as correct, wrong, or no answer because the evidence is missing.
 Exhibit inspired the third outcome.
 A baseline that says the evidence is missing is not counted as wrong.
+Only an exact answer counts as correct.
+A partly correct set is wrong, and its score also reports the shared share of the two sets.
+A path reports the share of its steps shared from the start.
+Question 7 reports the share of votes and shown sets that match.
+An empty set or an empty path is a real answer, and it differs from missing evidence.
+Results are shown per question, and never as one total.
+
+The questions of CIP-0015 map onto these as follows.
+Recipients and who could read a fact map to questions 6 and 2.
+The sender, the path, and the votes map to questions 4 and 7.
+The questions about reported chances, chance changes, vote bases and whether a vote matches the chances are dropped from the main score.
+They ask what an agent reported, and not how information moved between agents.
+The transition question is also dropped, because the game records no step between the votes and the group choice.
+Those dropped questions can still be reported apart, and the paper says so.
 
 ### Situation 1: a true fact is removed
 
@@ -281,12 +313,13 @@ It does not claim that the cited systems would score the same as our versions of
 ## Implementation Plan
 
 1. Fix the questions and the scoring rules.
-2. Build the baselines on the scripted game and check them against the exact answers.
-3. Rerun the MARBLE version, build the extended version, compare the three versions, and check the service-style records against them.
-4. Add the removed fact, then the larger scripted game with joining and leaving.
-5. Measure storage and time in the scale benchmark.
-6. Run the baselines in the HiddenBench campaign and in Traitors.
-7. Repeat the scripted game and the scale benchmark with one store per process, after that part of CIP-0019 exists.
+2. Build a larger scripted game with varied group sizes, some of them ending in a wrong group decision.
+3. Build the baselines on the scripted games and check them against the exact answers.
+4. Rerun the MARBLE version, build the extended version, compare the three versions, and check the service-style records against them.
+5. Add the removed fact, then joining and leaving in the larger game.
+6. Measure storage and time in the scale benchmark.
+7. Run the baselines in the HiddenBench campaign and in Traitors.
+8. Repeat the scripted game and the scale benchmark with one store per process, after that part of CIP-0019 exists.
 
 ## Backward Compatibility
 
@@ -313,12 +346,12 @@ Saved runs and the frozen pilot do not change.
 
 ## Implementation Status
 
-- [ ] Questions and scoring rules fixed
+- [x] Questions and scoring rules fixed
+- [ ] Larger scripted game
 - [ ] Baselines on the scripted game
 - [ ] Comparison of styles on the scripted game
 - [ ] Service-style records checked against the real service systems
 - [ ] Removed fact in the scripted game
-- [ ] Larger scripted game
 - [ ] Joining and leaving in the larger scripted game
 - [ ] Storage and time in the scale benchmark
 - [ ] Baselines in the HiddenBench campaign
@@ -352,4 +385,10 @@ The planted false fact was replaced by removing a true fact.
 A larger scripted game was added for joining and leaving.
 The plan now says that the recording baselines run in every study, and the real service systems on the scripted game only.
 The new version was reviewed and accepted on the same day.
+Four backlog tasks were created for steps 1 to 4 of the plan.
+Steps 5 to 7 belong to the existing tasks for the scale benchmark, the two campaigns and the agents in several processes.
+The questions and scoring rules were then fixed in code.
+Of the 162 earlier wins, 144 depended on the reported chances that the service logs did not store.
+The three-agent game was also found to be too uniform: every deal ends with the same correct unanimous vote.
+A larger game with varied group sizes and some wrong decisions now comes before the baselines.
 No code is authorised by this document alone.
