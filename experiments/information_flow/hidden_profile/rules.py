@@ -178,6 +178,56 @@ DEFAULT_CONFIG = HiddenProfileConfig(
     horizon=3,
 )
 
+FIVE_AGENT_CONFIG = HiddenProfileConfig(
+    options=("route-hill", "route-tunnel", "route-bridge"),
+    facts=(
+        Fact("f1", "route-tunnel", 2, True),
+        Fact("f2", "route-tunnel", 1, True),
+        Fact("f3", "route-hill", 2, False),
+        Fact("f4", "route-hill", 2, False),
+        Fact("f5", "route-hill", 2, False),
+        Fact("f6", "route-hill", 2, False),
+        Fact("f7", "route-bridge", 1, False),
+    ),
+    agents=("agent-a", "agent-b", "agent-c", "agent-d", "agent-e"),
+    horizon=3,
+)
+
+TEN_AGENT_CONFIG = HiddenProfileConfig(
+    options=("route-hill", "route-tunnel", "route-bridge"),
+    facts=(
+        Fact("f1", "route-tunnel", 2, True),
+        Fact("f2", "route-tunnel", 1, True),
+        Fact("f3", "route-hill", 2, False),
+        Fact("f4", "route-hill", 2, False),
+        Fact("f5", "route-hill", 2, False),
+        Fact("f6", "route-hill", 2, False),
+        Fact("f7", "route-hill", 2, False),
+        Fact("f8", "route-hill", 2, False),
+        Fact("f9", "route-hill", 2, False),
+        Fact("f10", "route-bridge", 1, False),
+    ),
+    agents=(
+        "agent-a",
+        "agent-b",
+        "agent-c",
+        "agent-d",
+        "agent-e",
+        "agent-f",
+        "agent-g",
+        "agent-h",
+        "agent-i",
+        "agent-j",
+    ),
+    horizon=3,
+)
+
+SCRIPTED_CONFIGS = {
+    "three": DEFAULT_CONFIG,
+    "five": FIVE_AGENT_CONFIG,
+    "ten": TEN_AGENT_CONFIG,
+}
+
 
 @dataclass(frozen=True)
 class HiddenProfileEpisode:
