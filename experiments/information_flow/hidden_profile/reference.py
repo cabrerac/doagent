@@ -127,7 +127,36 @@ def reference_report(
         The deals and the quantities computed from them.
 
     Raises:
-        ValueError: The configuration has no single bridge fact.
+        ValueError: The deals cannot be listed, or there is not one bridge fact.
+    """
+    listing = list_deals(config)
+    shuffle_count = listing.shuffle_count
+    played = []
+    for index, (allocation, count) in enumerate(
+        zip(listing.allocations, listing.counts, strict=True)
+    ):
+        played.append(_play_deal(config, allocation, count, shuffle_count, index))
+    deals = tuple(played)
+    return report_from_deals(deals, shuffle_count, config)
+
+
+def report_from_deals(
+    deals: tuple[DealRecord, ...],
+    shuffle_count: int,
+    config: HiddenProfileConfig,
+) -> ReferenceReport:
+    """Count the information quantities from deals that were already played.
+
+    Args:
+        deals: Played deals, listed or sampled.
+        shuffle_count: Number of listed shuffles, or the sample size.
+        config: Hidden profile configuration.
+
+    Returns:
+        The deals and the quantities computed from them.
+
+    Raises:
+        ValueError: The complete facts name no option, or there is not one bridge fact.
     """
     correct = unique_leader(config.facts, config.options)
     if correct is None:
@@ -139,34 +168,28 @@ def reference_report(
     if len(others) != 1:
         raise ValueError("the reference count expects one bridge fact")
     bridge = others[0]
-    listing = list_deals(config)
-    shuffle_count = listing.shuffle_count
-    played = []
-    for index, (allocation, count) in enumerate(
-        zip(listing.allocations, listing.counts, strict=True)
-    ):
-        played.append(_play_deal(config, allocation, count, shuffle_count, index))
-    deals = tuple(played)
-    rounds = range(config.horizon)
+    held_rows = []
+    received_rows = []
+    belief_rows = []
+    hold_rows = []
+    for round_index in range(config.horizon):
+        for agent_id in config.agents:
+            held_rows.append(_held_conditional(deals, config, agent_id, round_index))
+            received_rows.append(_received_mutual(deals, config, agent_id, round_index))
+            belief_rows.append(_expected_belief_entropy(deals, agent_id, round_index))
+        hold_rows.append(
+            (
+                round_index,
+                _bridge_multi_information(deals, config, bridge.fact_id, round_index),
+            )
+        )
     return ReferenceReport(
         deals=deals,
         shuffle_count=shuffle_count,
         correct_option_entropy=_correct_entropy(deals, config.options),
-        correct_option_entropy_given_held=tuple(
-            _held_conditional(deals, config, agent_id, round_index)
-            for round_index in rounds
-            for agent_id in config.agents
-        ),
-        correct_option_mutual_information=tuple(
-            _received_mutual(deals, config, agent_id, round_index)
-            for round_index in rounds
-            for agent_id in config.agents
-        ),
-        belief_entropy=tuple(
-            _expected_belief_entropy(deals, agent_id, round_index)
-            for round_index in rounds
-            for agent_id in config.agents
-        ),
+        correct_option_entropy_given_held=tuple(held_rows),
+        correct_option_mutual_information=tuple(received_rows),
+        belief_entropy=tuple(belief_rows),
         bridge_fact_id=bridge.fact_id,
         bridge_holder_entropy=_bridge_holder_entropy(deals, config, bridge.fact_id),
         bridge_delivery_mutual_information=_bridge_delivery_mutual_information(
@@ -174,14 +197,38 @@ def reference_report(
             config,
             bridge.fact_id,
         ),
-        bridge_hold_multi_information=tuple(
-            (
-                round_index,
-                _bridge_multi_information(deals, config, bridge.fact_id, round_index),
-            )
-            for round_index in rounds
-        ),
+        bridge_hold_multi_information=tuple(hold_rows),
         candidate_sets=_candidate_sets(deals, config, bridge.fact_id),
+    )
+
+
+def deal_record_from_episode(
+    episode: HiddenProfileEpisode,
+    config: HiddenProfileConfig,
+    count: int,
+    total: int,
+) -> DealRecord:
+    """Store one played episode as a deal record.
+
+    Args:
+        episode: Completed scripted episode.
+        config: Hidden profile configuration.
+        count: Weight of this deal in the count.
+        total: Sum of the deal weights.
+
+    Returns:
+        The deal record used by the information counts.
+    """
+    rounds = _round_indexes(episode)
+    return DealRecord(
+        allocation=episode.allocation,
+        count=count,
+        probability=count / total,
+        correct_option=episode.correct_option,
+        group_decision=episode.group_decision,
+        held_fact_ids=episode.held_fact_ids,
+        received_fact_ids=_received_fact_ids(episode, config.agents, rounds),
+        beliefs=_beliefs(episode, config.agents, rounds),
     )
 
 
@@ -194,17 +241,7 @@ def _play_deal(
 ) -> DealRecord:
     """Play one deal with the scripted policy."""
     episode = run_episode(index, config, dict(allocation))
-    rounds = _round_indexes(episode)
-    return DealRecord(
-        allocation=allocation,
-        count=count,
-        probability=count / shuffle_count,
-        correct_option=episode.correct_option,
-        group_decision=episode.group_decision,
-        held_fact_ids=episode.held_fact_ids,
-        received_fact_ids=_received_fact_ids(episode, config.agents, rounds),
-        beliefs=_beliefs(episode, config.agents, rounds),
-    )
+    return deal_record_from_episode(episode, config, count, shuffle_count)
 
 
 def _round_indexes(episode: HiddenProfileEpisode) -> tuple[int, ...]:
