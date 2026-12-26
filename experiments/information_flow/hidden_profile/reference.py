@@ -5,7 +5,6 @@ from __future__ import annotations
 from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from itertools import permutations
 import math
 
 from experiments.information_flow.events import BeliefEvent, MessageDeliveryEvent
@@ -15,11 +14,11 @@ from experiments.information_flow.metrics import (
     mutual_information,
     shannon_entropy,
 )
+from experiments.information_flow.hidden_profile.deals import list_deals
 from experiments.information_flow.hidden_profile.rules import (
     DEFAULT_CONFIG,
     HiddenProfileConfig,
     HiddenProfileEpisode,
-    _assign_private_facts,
     run_episode,
     unique_leader,
 )
@@ -133,39 +132,21 @@ def reference_report(
     correct = unique_leader(config.facts, config.options)
     if correct is None:
         raise ValueError("the complete facts must name one option")
-    decisive = tuple(
-        fact
-        for fact in config.facts
-        if not fact.shared and fact.option == correct
-    )
-    others = tuple(
-        fact
-        for fact in config.facts
-        if not fact.shared and fact.option != correct
-    )
+    others = []
+    for fact in config.facts:
+        if not fact.shared and fact.option != correct:
+            others.append(fact)
     if len(others) != 1:
         raise ValueError("the reference count expects one bridge fact")
     bridge = others[0]
-    counts: Counter[tuple[tuple[str, tuple[str, ...]], ...]] = Counter()
-    for order in permutations(config.agents):
-        for decisive_order in permutations(decisive):
-            for other_order in permutations(others):
-                _hands, dealt = _assign_private_facts(
-                    config,
-                    order,
-                    decisive_order,
-                    other_order,
-                    correct,
-                )
-                allocation = tuple(
-                    (agent_id, dealt[agent_id]) for agent_id in config.agents
-                )
-                counts[allocation] += 1
-    shuffle_count = sum(counts.values())
-    deals = tuple(
-        _play_deal(config, allocation, count, shuffle_count, index)
-        for index, (allocation, count) in enumerate(sorted(counts.items()))
-    )
+    listing = list_deals(config)
+    shuffle_count = listing.shuffle_count
+    played = []
+    for index, (allocation, count) in enumerate(
+        zip(listing.allocations, listing.counts, strict=True)
+    ):
+        played.append(_play_deal(config, allocation, count, shuffle_count, index))
+    deals = tuple(played)
     rounds = range(config.horizon)
     return ReferenceReport(
         deals=deals,
