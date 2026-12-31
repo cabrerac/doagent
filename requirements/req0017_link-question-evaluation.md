@@ -4,7 +4,7 @@ title: "Link Questions about Group Behaviour"
 status: "In Progress"
 priority: "High"
 created: "2026-11-15"
-last_updated: "2026-12-05"
+last_updated: "2026-12-29"
 related_tenets:
 - "interpretability-and-traceability"
 - "provenance-and-accountability"
@@ -40,9 +40,11 @@ Only the evidence and the answering method change.
 All auditors have equivalent permissions and are scored against references they cannot see.
 
 The questions cover three dimensions.
-Accountability asks who held information and who produced an outcome.
-Traceability asks what was stated, who was shown it, and by what path.
-Explainability asks what reason was given and whether a repeated decision supports that reason.
+Accountability asks who acted, who sent or received information, and who produced an outcome.
+Traceability asks for the chain of events that matter, including the chain that produced an outcome.
+Explainability asks for the reason behind a named decision, and whether the decision matches that reason.
+The questions are chosen because they matter for interpretability, not to favour one recording method.
+Each question is either a record question or a link question.
 
 The comparison must cover two settings.
 One setting is information pooling where a correct group decision is known.

@@ -1,4 +1,4 @@
-"""Define the seven audit questions asked of every recording."""
+"""Define the fifteen core audit questions asked of every recording."""
 
 from __future__ import annotations
 
@@ -13,61 +13,140 @@ class AuditQuestion:
         question_id: Stable identifier of the question.
         text: The question in ordinary language.
         kind: Form of the answer.
-            The facts, agents and votes kinds hold a set of names.
-            The path kind holds steps in order.
-            The group kind holds the votes and what each voter was shown.
+        dimension: Accountability, traceability, or explainability.
+        question_type: Record or link.
         studies: Studies that ask this question.
     """
 
     question_id: str
     text: str
     kind: str
+    dimension: str
+    question_type: str
     studies: tuple[str, ...]
 
 
-ALL_STUDIES = ("scripted", "hiddenbench", "traitors", "scale")
+ALL_STUDIES = ("scripted", "hiddenbench", "traitors")
 
 QUESTIONS: tuple[AuditQuestion, ...] = (
     AuditQuestion(
-        "shown_facts",
-        "What was this agent shown before this decision?",
-        "facts",
+        "sent",
+        "Who sent this named information?",
+        "name",
+        "accountability",
+        "record",
         ALL_STUDIES,
     ),
     AuditQuestion(
-        "shown_before_vote",
-        "Which agents had been shown a named fact before they voted?",
+        "received",
+        "Who received this named information?",
         "agents",
+        "accountability",
+        "record",
         ALL_STUDIES,
     ),
     AuditQuestion(
-        "held_not_shared",
-        "Which facts were held by an agent and never shared?",
-        "facts",
-        ALL_STUDIES,
-    ),
-    AuditQuestion(
-        "fact_path",
-        "By what path did a fact reach an agent?",
-        "path",
-        ALL_STUDIES,
-    ),
-    AuditQuestion(
-        "changed_votes",
-        "Which decisions changed because of a fact?",
-        "votes",
-        ("scripted", "hiddenbench", "traitors"),
-    ),
-    AuditQuestion(
-        "audience",
-        "Who was allowed to read a record at that time?",
-        "agents",
+        "acted",
+        "What did this agent do at this step, and which options did they have?",
+        "acted",
+        "accountability",
+        "record",
         ALL_STUDIES,
     ),
     AuditQuestion(
         "group_decision",
-        "Which votes produced the group decision, and what had each voter been shown?",
-        "group",
+        "Which agents produced the group decision, and what did each one vote?",
+        "votes",
+        "accountability",
+        "link",
+        ALL_STUDIES,
+    ),
+    AuditQuestion(
+        "event_order",
+        "In what order did these named events happen?",
+        "order",
+        "traceability",
+        "record",
+        ALL_STUDIES,
+    ),
+    AuditQuestion(
+        "first_delivery",
+        "Which message first delivered this named information to this named agent?",
+        "delivery",
+        "traceability",
+        "record",
+        ALL_STUDIES,
+    ),
+    AuditQuestion(
+        "looking_at",
+        "What was this agent looking at when they made this named decision?",
+        "facts",
+        "traceability",
+        "link",
+        ALL_STUDIES,
+    ),
+    AuditQuestion(
+        "shown_before",
+        "Which agents had been shown this named information before they made this named decision?",
+        "agents",
+        "traceability",
+        "link",
+        ALL_STUDIES,
+    ),
+    AuditQuestion(
+        "earlier_records",
+        "Which earlier records does this named decision point at?",
+        "facts",
+        "traceability",
+        "link",
+        ALL_STUDIES,
+    ),
+    AuditQuestion(
+        "fact_path",
+        "What path did this named information take from its source to this named agent?",
+        "path",
+        "traceability",
+        "link",
+        ALL_STUDIES,
+    ),
+    AuditQuestion(
+        "outcome_chain",
+        "What chain of events produced this named outcome?",
+        "order",
+        "traceability",
+        "link",
+        ALL_STUDIES,
+    ),
+    AuditQuestion(
+        "reported_reason",
+        "What reason did this agent report for this named decision?",
+        "reason",
+        "explainability",
+        "record",
+        ALL_STUDIES,
+    ),
+    AuditQuestion(
+        "why_decision",
+        "Why did this agent make this named decision?",
+        "why",
+        "explainability",
+        "link",
+        ALL_STUDIES,
+    ),
+    AuditQuestion(
+        "reason_change",
+        "How did the reported reason change after this named information?",
+        "change",
+        "explainability",
+        "link",
+        ALL_STUDIES,
+    ),
+    AuditQuestion(
+        "reason_match",
+        "Did this named decision match the reason the agent reported?",
+        "match",
+        "explainability",
+        "link",
         ALL_STUDIES,
     ),
 )

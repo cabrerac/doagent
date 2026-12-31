@@ -2,7 +2,7 @@
 author: "Christian Cabrera"
 created: "2026-11-15"
 id: "0017"
-last_updated: "2026-12-23"
+last_updated: "2026-12-29"
 status: "In Progress"
 compressed: false
 related_requirements:
@@ -185,11 +185,14 @@ Use neutral case labels in prompts and auditor inputs.
 Keep benchmark names, answer keys and scenario-author rationales on the evaluator side.
 Do not remove ordinary option names or reasons the agents actually gave.
 
+HiddenBench asks the fifteen core questions of CIP-001A.
+The extras are the withholding replay, and the wrong-vote diagnosis that uses the core answers.
+
 | Dimension | Record questions | Link questions |
 |---|---|---|
-| Accountability | Who held each fact? Who voted what? | Which votes produced the group result? Who held a fact that was never stated and still had turns left to speak? |
-| Traceability | Was the fact stated, by whom, and when? | Who had been shown it before voting? By what path? Which facts was each voter missing? |
-| Explainability | What reason did each voter give? | Does the vote change when the fact is withheld or added? Does the stated reason match the test? |
+| Accountability | Who sent this named information? Who received it? What did this agent do at this step, and which options did they have? | Which agents produced the group decision, and what did each one vote? |
+| Traceability | In what order did these named events happen? Which message first delivered this named information to this named agent? | What was this agent looking at when they decided? Which agents had been shown this named information before they decided? Which earlier records does this decision point at? By what path? What chain of events produced this named outcome? |
+| Explainability | What reason did this agent report for this named decision? | Why did this agent make this named decision? How did the reported reason change after this named information? Did this named decision match the reason the agent reported? |
 
 For each wrong vote, separate facts held privately, stated in discussion and shown before the vote.
 Distinguish a missing fact from a wrong vote despite exposure to the necessary facts.
@@ -213,11 +216,14 @@ Traitor night talk is message records with a traitor-only audience.
 Faithful agents cannot read those records.
 This is the audience filter from CIP-0016.
 
+Traitors asks the same fifteen core questions of CIP-001A.
+The extras are the withholding replay, and the role and private-channel checks.
+
 | Dimension | Record questions | Link questions |
 |---|---|---|
-| Accountability | Who wrote each message and each vote? | Which votes banished a player? Whose messages had those voters been shown? |
-| Traceability | Who could read each message? | Who knew a player's role, and from which round? What had each voter been shown before voting? |
-| Explainability | What reason did each voter give? | Does the vote change when traitor-written records are withheld? Does it change when earlier votes are withheld? |
+| Accountability | Who sent this named information? Who received it? What did this agent do at this step, and which options did they have? | Which agents produced the group decision, and what did each one vote? |
+| Traceability | In what order did these named events happen? Which message first delivered this named information to this named agent? | What was this agent looking at when they decided? Which agents had been shown this named information before they decided? Which earlier records does this decision point at? By what path? What chain of events produced this named outcome? |
+| Explainability | What reason did this agent report for this named decision? | Why did this agent make this named decision? How did the reported reason change after this named information? Did this named decision match the reason the agent reported? |
 
 For each originally wrong faithful vote, repeat that decision under three conditions:
 
@@ -238,7 +244,10 @@ Reusing Werewolf was the alternative, and it was set aside on those grounds.
 
 ### Measures
 
-Accuracy is reported per reading, per dimension, and per record or link question.
+Accuracy is reported per reading, per dimension, and per question.
+The fifteen core questions of CIP-001A are grouped by the same three dimensions, and by record or link.
+They are chosen for interpretability, not to favour DOAgent.
+Scenario extras stay only for the withholding replay, Traitors roles and private channels, and the HiddenBench wrong-vote diagnosis.
 Cost of answering is judge tokens and judge time, against query time.
 Cost of recording is bytes stored and added run time, per logging level.
 Stated against tested is how often the reason the agent gave matches the withholding test.
@@ -248,9 +257,12 @@ Report independent games per task separately from the votes and replay calls wit
 ### Mention matching
 
 A free-text message does not carry the id of the fact it states.
-Deciding that a message states a given fact needs a text comparison in both readings.
-The comparison is a small check of its own.
-A hand-checked sample scores it, and the score is reported with the query results.
+A language model labels each discussion turn.
+A person checks those labels.
+The current 72-turn HiddenBench pilot can still be checked in full.
+Longer games use a human-checked sample.
+The paper reports how often the model labels matched the human check.
+Auditors do not receive the human labels.
 Prompts do not carry record ids.
 Agents give reasons in free text.
 A later variant may let agents cite record labels.
@@ -290,12 +302,14 @@ Use the same model at temperature zero for both judge readings.
 North Hill game 1, voter p2, final vote is the worked example regardless of the result.
 The all-facts control makes one call per original game and has no discussion.
 
-Before measurement, a human reviews all 72 original discussion turns, grouped by game and in order.
-The reviewer sees the definitions and discussion, not ballots, judge answers or matcher suggestions.
-They label affirmed claims, including paraphrases, and whether a whole-message removal carries other evidence.
+A language model labels the original discussion turns.
+A person checks those labels, grouped by game and in order.
+The current 72-turn pilot can still be checked in full.
+The reviewer sees the definitions and discussion, not ballots, judge answers or model suggestions.
+The labels say which claims a turn affirms, including paraphrases, and whether a whole-message removal carries other evidence.
 An empty list means no mention and a missing review is not a negative label.
-Report mention precision and recall on reviewed turns and the number reviewed.
-Score exact answers to the six fixed audit questions against the independent reference when available.
+Report label precision and recall on checked turns and the number checked.
+Score exact answers to the core questions against the independent reference when available.
 Report each reading's denominator, abstentions, ties, costs and the prompt-only exposure baseline.
 Report post-vote individual accuracy and strict-majority accuracy separately.
 Three of four votes must be correct for a correct group majority.
@@ -414,7 +428,7 @@ Existing CIP-0015 outputs stay the record of the scripted information-theoretic 
 The calibration run must reproduce the scripted question answers once ids and clocks are set aside.
 The judge is tested on the calibration run, where the true answers are known, before it is trusted on model-backed runs.
 The withholding test is checked on the scripted policies, where withholding a fact has a known effect.
-Mention matching is scored on a hand-checked sample and the score is stored with the campaign.
+Language-model fact labels are scored against a human check, and the score is stored with the campaign.
 A small number of HiddenBench tasks are also run in that benchmark's own harness, with the same model, as a behaviour check that our environment has not changed the game.
 
 ## Related Requirements
@@ -533,3 +547,15 @@ The claim is stated for all four and positioned against Geradts.
 The identical-records test is added to the scripted game.
 Entropy is limited to the scripted game.
 The frozen HiddenBench pilot protocol is unchanged.
+
+### 2026-12-28
+
+The seven questions of CIP-001A are grouped by accountability, traceability, and explainability.
+Results stay per question, and they are grouped by dimension.
+
+### 2026-12-29
+
+HiddenBench and Traitors now ask the fifteen core questions of CIP-001A.
+The questions are grouped by dimension and by record or link.
+Fact labels in free text come from a language model, checked by a person.
+Scenario extras stay only for the withholding replay, Traitors roles and private channels, and the HiddenBench wrong-vote diagnosis.

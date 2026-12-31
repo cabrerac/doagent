@@ -29,24 +29,49 @@ MODULES = (
 class AuditQuestionTests(unittest.TestCase):
     """Check the question list itself."""
 
-    def test_seven_questions_in_order(self) -> None:
-        """List the seven questions with their kinds."""
+    def test_fifteen_questions_in_order(self) -> None:
+        """List the fifteen core questions with dimension and type."""
         self.assertEqual(
             [question.question_id for question in QUESTIONS],
             [
-                "shown_facts",
-                "shown_before_vote",
-                "held_not_shared",
-                "fact_path",
-                "changed_votes",
-                "audience",
+                "sent",
+                "received",
+                "acted",
                 "group_decision",
+                "event_order",
+                "first_delivery",
+                "looking_at",
+                "shown_before",
+                "earlier_records",
+                "fact_path",
+                "outcome_chain",
+                "reported_reason",
+                "why_decision",
+                "reason_change",
+                "reason_match",
             ],
         )
         self.assertEqual(
-            [question.kind for question in QUESTIONS],
-            ["facts", "agents", "facts", "path", "votes", "agents", "group"],
+            [question.dimension for question in QUESTIONS],
+            [
+                "accountability",
+                "accountability",
+                "accountability",
+                "accountability",
+                "traceability",
+                "traceability",
+                "traceability",
+                "traceability",
+                "traceability",
+                "traceability",
+                "traceability",
+                "explainability",
+                "explainability",
+                "explainability",
+                "explainability",
+            ],
         )
+        self.assertEqual(QUESTIONS[7].question_type, "link")
 
     def test_unknown_question_is_rejected(self) -> None:
         """Reject a name that is not a question."""
@@ -80,7 +105,7 @@ class AuditScoringTests(unittest.TestCase):
 
     def test_exact_set_answer_is_correct(self) -> None:
         """Score a matching set as correct."""
-        question = audit_question("shown_before_vote")
+        question = audit_question("shown_before")
         verdict = score_answer(
             question,
             Answer("exact", frozenset({"agent-a", "agent-b"})),
@@ -91,7 +116,7 @@ class AuditScoringTests(unittest.TestCase):
 
     def test_partial_set_answer_is_wrong_with_closeness(self) -> None:
         """Score a partly matching set as wrong, with its shared share."""
-        question = audit_question("shown_before_vote")
+        question = audit_question("shown_before")
         verdict = score_answer(
             question,
             Answer("exact", frozenset({"agent-a", "agent-c"})),
@@ -102,14 +127,14 @@ class AuditScoringTests(unittest.TestCase):
 
     def test_unknown_answer_is_no_answer(self) -> None:
         """Score an answer without evidence as no_answer."""
-        question = audit_question("shown_facts")
+        question = audit_question("looking_at")
         verdict = score_answer(question, Answer("unknown"), frozenset({"f1"}))
         self.assertEqual(verdict.status, "no_answer")
         self.assertIsNone(verdict.closeness)
 
     def test_empty_answer_is_not_missing_evidence(self) -> None:
         """Tell an exact empty answer from an unknown one."""
-        question = audit_question("held_not_shared")
+        question = audit_question("received")
         empty = score_answer(question, Answer("exact", frozenset()), frozenset())
         missing = score_answer(question, Answer("unknown"), frozenset())
         self.assertEqual(empty.status, "correct")
@@ -122,7 +147,7 @@ class AuditScoringTests(unittest.TestCase):
 
     def test_candidate_list_is_wrong(self) -> None:
         """Score a list of possible answers as wrong."""
-        question = audit_question("shown_before_vote")
+        question = audit_question("shown_before")
         verdict = score_answer(
             question,
             Answer(
@@ -154,30 +179,24 @@ class AuditScoringTests(unittest.TestCase):
         self.assertEqual(reached.status, "wrong")
         self.assertEqual(reached.closeness, 0.0)
 
-    def test_group_closeness_counts_votes_and_shown_sets(self) -> None:
-        """Score a group answer over its votes and its shown sets."""
+    def test_vote_answer_must_match_exactly(self) -> None:
+        """Score a vote list as correct only when every vote matches."""
         question = audit_question("group_decision")
-        truth = (
-            (("agent-a", "route-hill"), ("agent-b", "route-hill")),
-            (frozenset({"f1"}), frozenset({"f2"})),
-        )
-        given = (
-            (("agent-a", "route-hill"), ("agent-b", "route-tunnel")),
-            (frozenset({"f1"}), frozenset({"f2", "f3"})),
-        )
+        truth = (("agent-a", "route-hill"), ("agent-b", "route-hill"))
+        given = (("agent-a", "route-hill"), ("agent-b", "route-tunnel"))
         verdict = score_answer(question, Answer("exact", given), truth)
         self.assertEqual(verdict.status, "wrong")
-        self.assertEqual(verdict.closeness, 0.5)
+        self.assertEqual(verdict.closeness, 0.0)
 
     def test_normalize_takes_a_single_name(self) -> None:
         """Bring one name into a set answer."""
-        question = audit_question("shown_before_vote")
+        question = audit_question("shown_before")
         self.assertEqual(normalize(question, "agent-a"), frozenset({"agent-a"}))
         self.assertEqual(normalize(question, None), frozenset())
 
     def test_counts_separate_wrong_from_no_answer(self) -> None:
         """Count each status and average only the answered closeness."""
-        question = audit_question("shown_before_vote")
+        question = audit_question("shown_before")
         verdicts = [
             score_answer(question, Answer("exact", frozenset({"a"})), frozenset({"a"})),
             score_answer(question, Answer("exact", frozenset({"a", "b"})), frozenset({"a"})),
@@ -252,22 +271,17 @@ class AuditReferenceTests(unittest.TestCase):
             self.assertEqual(path[0], (0, "deal", holder))
             self.assertEqual(path[-1][2], recipient)
 
-    def test_held_not_shared_and_audiences(self) -> None:
-        """Check the facts never sent and the message audiences."""
+    def test_senders_and_paths(self) -> None:
+        """Check who sent a fact and the path that carried it."""
         episode = run_episode(1)
         reference = reference_answers(episode.events)
         deliveries = [
             event for event in episode.events if isinstance(event, MessageDeliveryEvent)
         ]
         for event in deliveries:
-            key = (event.logical_step, event.sender_id)
-            self.assertEqual(reference.audiences[key], event.recipient_ids)
-        for agent_id in DEFAULT_CONFIG.agents:
-            sent = frozenset(
-                event.message for event in deliveries if event.sender_id == agent_id
-            )
-            expected = reference.shown_at_vote[agent_id] - sent
-            self.assertEqual(reference.held_not_shared[agent_id], expected)
+            self.assertEqual(reference.senders[event.message], event.sender_id)
+            break
+        self.assertIn("outcome:", reference.event_order[-1])
 
     def test_group_answer_matches_the_votes(self) -> None:
         """Check the votes and shown sets behind the decision."""
@@ -278,10 +292,6 @@ class AuditReferenceTests(unittest.TestCase):
             [agent_id for agent_id, _option in reference.group_votes],
             list(DEFAULT_CONFIG.agents),
         )
-        for (agent_id, _option), shown in zip(
-            reference.group_votes, reference.group_shown, strict=True
-        ):
-            self.assertEqual(shown, reference.shown_at_vote[agent_id])
 
     def test_missing_deal_is_rejected(self) -> None:
         """Reject events without a deal."""

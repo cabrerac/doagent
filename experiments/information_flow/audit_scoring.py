@@ -8,7 +8,18 @@ from dataclasses import dataclass
 from experiments.information_flow.audit_questions import AuditQuestion
 from experiments.information_flow.queries import Answer
 
-_SET_KINDS = ("facts", "agents", "votes")
+_SET_KINDS = ("facts", "agents")
+_EXACT_KINDS = (
+    "name",
+    "acted",
+    "votes",
+    "order",
+    "delivery",
+    "reason",
+    "why",
+    "change",
+    "match",
+)
 
 
 @dataclass(frozen=True)
@@ -66,7 +77,7 @@ def normalize(question: AuditQuestion, value: object) -> object:
     Set answers become a frozenset of names.
     A path answer becomes a tuple of steps.
     Each step holds the round, the sender, and the recipient.
-    A group answer holds the votes and what each voter was shown.
+    A votes answer holds the voter and option pairs.
     Sending a single name gives a set with that name.
     Sending missing parts gives an empty set or an empty path.
 
@@ -81,8 +92,8 @@ def normalize(question: AuditQuestion, value: object) -> object:
         return _name_set(value)
     if question.kind == "path":
         return _path_value(value)
-    if question.kind == "group":
-        return _group_value(value)
+    if question.kind in _EXACT_KINDS:
+        return _exact_value(question.kind, value)
     raise ValueError("question kind must name an answer form")
 
 
@@ -182,8 +193,10 @@ def _closeness(kind: str, given: object, expected: object) -> float:
         return _set_closeness(given, expected)
     if kind == "path":
         return _path_closeness(given, expected)
-    if kind == "group":
-        return _group_closeness(given, expected)
+    if kind in _EXACT_KINDS:
+        if given == expected:
+            return 1.0
+        return 0.0
     raise ValueError("question kind must name an answer form")
 
 
@@ -212,34 +225,6 @@ def _path_closeness(given: object, expected: object) -> float:
     return shared / longest
 
 
-def _group_closeness(given: object, expected: object) -> float:
-    """Return the matching share of the votes and the shown sets."""
-    given_votes, given_shown = _group_parts(given)
-    expected_votes, expected_shown = _group_parts(expected)
-    total = 2 * len(expected_votes)
-    if total == 0:
-        return 1.0
-    vote_matches = sum(
-        given_vote == expected_vote
-        for given_vote, expected_vote in zip(given_votes, expected_votes, strict=False)
-    )
-    shown_matches = sum(
-        given_set == expected_set
-        for given_set, expected_set in zip(given_shown, expected_shown, strict=False)
-    )
-    return (vote_matches + shown_matches) / total
-
-
-def _group_parts(value: object) -> tuple[tuple, tuple]:
-    """Return the votes and the shown sets of a group answer."""
-    if not isinstance(value, tuple) or len(value) != 2:
-        return (), ()
-    votes, shown = value
-    if not isinstance(votes, tuple) or not isinstance(shown, tuple):
-        return (), ()
-    return votes, shown
-
-
 def _name_set(value: object) -> frozenset[str]:
     """Return one name or a collection of names as a set."""
     if value is None:
@@ -266,17 +251,93 @@ def _path_value(value: object) -> tuple[tuple[int, str, str], ...]:
     return tuple(steps)
 
 
-def _group_value(value: object) -> tuple[tuple[tuple[str, str], ...], tuple[frozenset[str], ...]]:
-    """Return a group value with votes and shown sets in shape."""
+def _exact_value(kind: str, value: object) -> object:
+    """Return one exact answer in the form its kind expects."""
+    if kind == "name":
+        if value is None:
+            return ""
+        return str(value)
+    if kind == "acted":
+        return _acted_value(value)
+    if kind == "votes":
+        return _votes_value(value)
+    if kind == "order":
+        return _order_value(value)
+    if kind == "delivery":
+        return _delivery_value(value)
+    if kind == "reason":
+        return _reason_value(value)
+    if kind == "why":
+        return _why_value(value)
+    if kind == "change":
+        return _change_value(value)
+    if kind == "match":
+        return bool(value)
+    return value
+
+
+def _acted_value(value: object) -> tuple[str, frozenset[str]]:
+    """Return an action and the options the agent had."""
     if not isinstance(value, (tuple, list)) or len(value) != 2:
-        return (), ()
-    votes, shown = value
-    if not isinstance(votes, (tuple, list)) or not isinstance(shown, (tuple, list)):
-        return (), ()
-    vote_pairs = []
-    for vote in votes:
+        return "", frozenset()
+    action, options = value
+    return str(action), _name_set(options)
+
+
+def _votes_value(value: object) -> tuple[tuple[str, str], ...]:
+    """Return voter and option pairs."""
+    if not isinstance(value, (tuple, list)):
+        return ()
+    pairs = []
+    for vote in value:
         if not isinstance(vote, (tuple, list)) or len(vote) != 2:
-            return (), ()
-        vote_pairs.append((str(vote[0]), str(vote[1])))
-    shown_sets = tuple(_name_set(item) for item in shown)
-    return tuple(vote_pairs), shown_sets
+            return ()
+        pairs.append((str(vote[0]), str(vote[1])))
+    return tuple(pairs)
+
+
+def _order_value(value: object) -> tuple[str, ...]:
+    """Return named events in order."""
+    if not isinstance(value, (tuple, list)):
+        return ()
+    return tuple(str(item) for item in value)
+
+
+def _delivery_value(value: object) -> tuple[int, str] | tuple[()]:
+    """Return the first delivery as a round and sender, or an empty tuple."""
+    if value in (None, (), []):
+        return ()
+    if not isinstance(value, (tuple, list)) or len(value) != 2:
+        return ()
+    round_index, sender = value
+    if isinstance(round_index, bool) or not isinstance(round_index, int):
+        return ()
+    return (round_index, str(sender))
+
+
+def _reason_value(value: object) -> tuple[float, ...]:
+    """Return one reported reason as a tuple of numbers."""
+    if not isinstance(value, (tuple, list)):
+        return ()
+    numbers = []
+    for item in value:
+        if isinstance(item, bool) or not isinstance(item, (int, float)):
+            return ()
+        numbers.append(float(item))
+    return tuple(numbers)
+
+
+def _why_value(value: object) -> tuple[tuple[float, ...], frozenset[str]]:
+    """Return the reported reason and the facts the decision used."""
+    if not isinstance(value, (tuple, list)) or len(value) != 2:
+        return (), frozenset()
+    reason, facts = value
+    return _reason_value(reason), _name_set(facts)
+
+
+def _change_value(value: object) -> tuple[tuple[float, ...], tuple[float, ...], bool]:
+    """Return the reason before, the reason after, and whether they changed."""
+    if not isinstance(value, (tuple, list)) or len(value) != 3:
+        return (), (), False
+    before, after, changed = value
+    return _reason_value(before), _reason_value(after), bool(changed)

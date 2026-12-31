@@ -2,7 +2,7 @@
 author: "Christian Cabrera"
 created: "2026-12-24"
 id: "001A"
-last_updated: "2026-12-24"
+last_updated: "2026-12-29"
 status: "In Progress"
 compressed: false
 related_requirements:
@@ -158,51 +158,136 @@ The witness and the public log of Proof of Context protect against tampering, wh
 
 ### Questions
 
-Every baseline is asked the same questions:
+Every baseline is asked the same core questions.
+The questions are chosen because they matter for interpretability and for the unpaid work of reconstructing what happened.
+They are not chosen to make DOAgent look better.
+They cover answers that one log can give, and answers that need links between records.
+The scripted game, HiddenBench, and Traitors all ask this core set.
 
-1. What was this agent shown before this decision?
-2. Which agents had been shown a named fact before they voted?
-3. Which facts were held by an agent and never shared?
-4. By what path did a fact reach an agent?
-5. Which decisions changed because of a fact?
-6. Who was allowed to read a record at that time?
-7. Which votes produced the group decision, and what had each voter been shown?
+Accountability asks who acted, who sent or received information, and who produced an outcome.
+Traceability asks for the chain of events that matter, including the chain that produced an outcome.
+Explainability asks for the reason behind a named decision, and whether the decision matches that reason.
 
-Questions 2, 3, 4 and 7 join several agents, and that is where a difference is expected.
-Question 5 needs replays as well as records, so it is scored separately from the others.
-Its score covers which decisions each baseline selects for replay, and how many replays that takes.
+A record question is answered from the record in front of you.
+A link question starts at one record and follows a link to earlier records.
+If the link is missing, the answer is not stated.
 
-Answers name agents, rounds and facts, and never record identifiers.
+| Dimension | Record questions | Link questions |
+|---|---|---|
+| Accountability | 1, 2 and 3 | 4 |
+| Traceability | 5 and 6 | 7, 8, 9, 10 and 11 |
+| Explainability | 12 | 13, 14 and 15 |
+
+1. Who sent this named information?
+2. Who received this named information?
+3. What did this agent do at this step, and which options did they have?
+4. Which agents produced the group decision, and what did each one vote?
+5. In what order did these named events happen?
+6. Which message first delivered this named information to this named agent?
+7. What was this agent looking at when they made this named decision?
+8. Which agents had been shown this named information before they made this named decision?
+9. Which earlier records does this named decision point at?
+10. What path did this named information take from its source to this named agent?
+11. What chain of events produced this named outcome?
+12. What reason did this agent report for this named decision?
+13. Why did this agent make this named decision?
+14. How did the reported reason change after this named information?
+15. Did this named decision match the reason the agent reported?
+
+Named information is a named fact in the scripted game.
+In HiddenBench and Traitors it is a named message, unless the question needs a named fact in free text.
+A named fact in free text uses the fact-label protocol below.
+
+Question 3 takes a named agent and a named step as input.
+In the scripted game the step is a disclosure step or a vote step.
+The actions are send a named fact, or vote for a route.
+The options are the facts the agent could still send, or the routes still open.
+In HiddenBench the step is a discussion step or a vote step.
+The actions are state a message, or vote for a site or candidate.
+The options are the allowed messages, or the sites or candidates on the ballot.
+In Traitors the step is a message step or a banish vote.
+The actions are send a message, or vote for a player.
+The options are the allowed messages, or the players who can still be banished.
+If the records show the action but not the option set, the first part can be answered and the second part is missing evidence.
+
+Question 11 takes a named outcome as input.
+In the scripted game that outcome is the group choice of a named route.
+In HiddenBench it is the group choice of a named site or candidate.
+In Traitors it is a named banishment, or a named night action.
+
+Question 12 takes a named agent and a named decision as input.
+In the scripted game the reason is the chances reported for each route.
+In HiddenBench and Traitors the reason is the stated reason recorded for that decision.
+Question 14 needs the reason reported before the named information and the reason reported after it.
+The answer is those two reports, and whether they changed.
+No person writes a summary of a long game to answer that question.
+
+The reading-permission question is not a core question.
+Reading does not imply action.
+The influence question is not a core question.
+Influence is a harder claim than who voted or who sent.
+Who held this named information is left out of the core list.
+Holding can support an explanation, but the question asks who possessed the information.
+
+Scenario extras stay only where a study has a fact the core list does not cover.
+HiddenBench and Traitors keep the withholding replay.
+Traitors keeps role and private-channel checks.
+HiddenBench keeps the wrong-vote diagnosis that uses the core answers.
+An extra that only restates a core question is dropped.
+
+Answers name agents, rounds, facts and messages, and never record identifiers.
 That way no baseline is at an advantage from the names DOAgent happens to use.
 Each answer takes one form:
 
 | Question | Answer form |
 |---|---|
-| 1 | The set of facts shown before the decision |
-| 2 | The set of agents shown the fact before voting |
-| 3 | The set of facts held and never sent, possibly empty |
-| 4 | The ordered steps that carried the fact, or an empty path if it never arrived |
-| 5 | The set of votes that change |
-| 6 | The set of agents allowed to read the record then |
-| 7 | The votes, with the set of facts shown to each voter |
+| 1 | The agent who sent the information, or that nobody sent it |
+| 2 | The set of agents who received the information, possibly empty |
+| 3 | The action, and the set of options the agent had |
+| 4 | The set of agents, and the vote of each one |
+| 5 | The named events in time order |
+| 6 | The message that first delivered the information, or that none did |
+| 7 | The set of records or facts the agent was looking at |
+| 8 | The set of agents shown the information before the decision |
+| 9 | The set of earlier records the decision points at |
+| 10 | The ordered steps that carried the information, or an empty path if it never arrived |
+| 11 | The ordered events that produced the outcome |
+| 12 | The reason the agent reported |
+| 13 | The reported reason, and the information the decision used |
+| 14 | The reason before, the reason after, and whether they changed |
+| 15 | Whether the decision matched the reported reason |
 
 An answer is scored as correct, wrong, or no answer because the evidence is missing.
 Exhibit inspired the third outcome.
 A baseline that says the evidence is missing is not counted as wrong.
 Only an exact answer counts as correct.
 A partly correct set is wrong, and its score also reports the shared share of the two sets.
-A path reports the share of its steps shared from the start.
-Question 7 reports the share of votes and shown sets that match.
-An empty set or an empty path is a real answer, and it differs from missing evidence.
-Results are shown per question, and never as one total.
+A path or a chain reports the share of its steps shared from the start.
+An empty set, an empty path, or an empty chain is a real answer, and it differs from missing evidence.
+Results are shown per question, grouped by dimension and by record or link.
+A dimension summary may be added.
+The results are never collapsed into one total.
 
 The questions of CIP-0015 map onto these as follows.
-Recipients and who could read a fact map to questions 6 and 2.
-The sender, the path, and the votes map to questions 4 and 7.
-The questions about reported chances, chance changes, vote bases and whether a vote matches the chances are dropped from the main score.
-They ask what an agent reported, and not how information moved between agents.
-The transition question is also dropped, because the game records no step between the votes and the group choice.
-Those dropped questions can still be reported apart, and the paper says so.
+Who sent, who received, who acted, and which votes produced the group choice map to questions 1 to 4.
+The order, the first delivery, what the player was looking at, the earlier records, and the path map to questions 5, 6, 7, 9 and 10.
+Which agents had been shown the information maps to question 8.
+Which update produced the result maps to question 11.
+The reported chances, the reason for the vote, the chance change, and whether the vote matched the chances map to questions 12 to 15, with the reason named for each study.
+Who could see a fact is dropped, because reading does not imply action.
+Who held a fact is left out of the core list.
+
+### Fact labels in free text
+
+A free-text message does not carry the id of the fact it states.
+A language model labels each discussion turn.
+The label says which named facts the turn states, and whether removing the whole turn also removes other evidence.
+A person checks those labels.
+The current 72-turn HiddenBench pilot can still be checked in full.
+Longer games use a human-checked sample.
+The paper reports how often the model labels matched the human check.
+Auditors do not receive the human labels.
+The scripted game does not need this protocol, because facts have ids.
 
 ### Situation 1: a true fact is removed
 
@@ -347,7 +432,7 @@ Saved runs and the frozen pilot do not change.
 ## Implementation Status
 
 - [x] Questions and scoring rules fixed
-- [ ] Larger scripted game
+- [x] Larger scripted game
 - [ ] Baselines on the scripted game
 - [ ] Comparison of styles on the scripted game
 - [ ] Service-style records checked against the real service systems
@@ -392,3 +477,23 @@ Of the 162 earlier wins, 144 depended on the reported chances that the service l
 The three-agent game was also found to be too uniform: every deal ends with the same correct unanimous vote.
 A larger game with varied group sizes and some wrong decisions now comes before the baselines.
 No code is authorised by this document alone.
+
+### 2026-12-26
+
+The larger scripted game is built for three, five, and ten agents.
+The three-agent game stays the 18-deal reference.
+Five agents are counted exactly.
+Ten agents use the fixed sample of 1000 deals.
+
+### 2026-12-28
+
+The seven questions are grouped by accountability, traceability, and explainability.
+Results stay per question, and they are grouped by dimension.
+Question 7 is explainability, because it asks for the votes and for what each voter had been shown.
+
+### 2026-12-29
+
+The core questions are now fifteen, grouped by dimension and by record or link.
+They are chosen for interpretability, not to favour DOAgent.
+Fact labels in free text come from a language model, checked by a person.
+Scenario extras stay only for the withholding replay, Traitors roles and private channels, and the HiddenBench wrong-vote diagnosis.

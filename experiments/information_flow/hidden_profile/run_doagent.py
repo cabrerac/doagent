@@ -40,6 +40,7 @@ def run_session(
     output_base: str | Path | None = None,
     config: HiddenProfileConfig = DEFAULT_CONFIG,
     allocation: Mapping[str, Sequence[str]] | None = None,
+    membership: object | None = None,
 ) -> SessionRun:
     """Play one episode through a peer-to-peer session.
 
@@ -50,6 +51,7 @@ def run_session(
         config: Hidden profile configuration.
         allocation: Optional private-fact ids already assigned to each agent.
             When provided, the seed only labels the episode.
+        membership: Optional plan that lets agents join and leave.
 
     Returns:
         The rules that played, and the path of the exported records.
@@ -62,7 +64,7 @@ def run_session(
         raise ValueError("logging_level must be 0, 1, or 2")
     folder = Path(output_base) if output_base is not None else OUTPUT_BASE
     folder.mkdir(parents=True, exist_ok=True)
-    rules = HiddenProfileRules(config)
+    rules = HiddenProfileRules(config, membership)
     session_config = {
         "shared_data": {"type": "file"},
         "run_config": {"logging_level": logging_level},
@@ -91,12 +93,17 @@ def run_session(
             goal="hidden_profile",
             payload_type="hidden_profile_action",
         )
-        observations = wrapped.reset(seed=seed, allocation=allocation)
+        observations = wrapped.reset(
+            seed=seed,
+            allocation=allocation,
+            membership=membership,
+        )
         finished = False
         for round_id in range(1, config.horizon + 2):
             actions = {
-                agent_id: agent.decide(round_id=round_id)["action"]
-                for agent_id, agent in agents.items()
+                agent_id: agents[agent_id].decide(round_id=round_id)["action"]
+                for agent_id in observations
+                if agent_id in agents
             }
             step = wrapped.step(actions)
             observations = step["observations"]
