@@ -659,7 +659,7 @@ class _Reader:
         """Return the first delivery of one fact to one agent."""
         if fact_id is None or agent_id is None:
             return Answer("unknown")
-        if self._missing_agent_log():
+        if self._missing_agent_log() or self._missing_opening():
             return Answer("unknown")
         delivery = self._delivery(fact_id, agent_id)
         if delivery is None:
@@ -703,7 +703,7 @@ class _Reader:
         """Return the reason before and after one fact arrived."""
         if agent_id is None or fact_id is None:
             return Answer("unknown")
-        if self._missing_agent_log():
+        if self._missing_agent_log() or self._missing_opening():
             return Answer("unknown")
         delivery = self._delivery(fact_id, agent_id)
         if delivery is None:
@@ -850,11 +850,11 @@ class _Reader:
         """Return the path of one fact to one agent."""
         if fact_id is None or agent_id is None:
             return Answer("unknown")
-        if self._missing_agent_log():
+        if self._missing_agent_log() or self._missing_opening():
             return Answer("unknown")
         path = self._path_to(fact_id, agent_id, set())
         if path is None:
-            if self._vote_shown(agent_id) is None:
+            if self._opening_hand(agent_id) is None:
                 return Answer("unknown")
             return Answer("exact", ())
         return Answer("exact", path)
@@ -995,6 +995,15 @@ class _Reader:
             if not self.record.agent_logs.get(agent_id):
                 return True
         return False
+
+    def _missing_opening(self) -> bool:
+        """Return whether the opening deal records are missing."""
+        if self.record.name != "log_position":
+            return False
+        for read in self.record.reads:
+            if int(read["round_index"]) == 0:
+                return False
+        return True
 
     def _first_round(self, agent_id: str) -> int | None:
         """Return the first observation round of one agent."""

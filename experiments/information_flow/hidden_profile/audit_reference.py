@@ -99,6 +99,7 @@ def reference_answers(
         for event in ordered
         if isinstance(event, ObservationEvent) and event.channel_id == "join"
     ]
+    present_rounds = _present_rounds(ordered)
     event_order = []
     for round_index in range(config.horizon):
         for event in joins:
@@ -112,7 +113,12 @@ def reference_answers(
         for agent_id in roster:
             if agent_id not in held:
                 continue
+            if (agent_id, round_index) not in present_rounds:
+                continue
             shown_at_disclosure[(agent_id, round_index)] = frozenset(held[agent_id])
+        for agent_id in list(held):
+            if (agent_id, round_index) not in present_rounds:
+                del held[agent_id]
         for event in deliveries:
             if event.logical_step != round_index:
                 continue
@@ -205,7 +211,7 @@ def _deal_hands(
     for event in events:
         if not isinstance(event, ObservationEvent):
             continue
-        if event.channel_id not in ("deal", "join"):
+        if event.channel_id != "deal":
             continue
         found = True
         held.setdefault(event.agent_id, set()).update(
@@ -214,6 +220,24 @@ def _deal_hands(
     if not found:
         raise ValueError("the events must contain the deal observations")
     return held
+
+
+def _present_rounds(
+    events: Sequence[ExecutionEvent],
+) -> set[tuple[str, int]]:
+    """Return each agent and disclosure round that recorded a reason.
+
+    Args:
+        events: Rules events of one played deal.
+
+    Returns:
+        Agent and round pairs that were present for that disclosure.
+    """
+    present = set()
+    for event in events:
+        if isinstance(event, BeliefEvent):
+            present.add((event.agent_id, event.logical_step))
+    return present
 
 
 def _deliver(

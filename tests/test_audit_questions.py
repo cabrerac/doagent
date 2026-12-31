@@ -298,6 +298,24 @@ class AuditReferenceTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             reference_answers(())
 
+    def test_membership_shown_sets_follow_presence(self) -> None:
+        """Show facts only in rounds where the agent was present."""
+        from experiments.information_flow.hidden_profile.membership import (
+            run_membership_episode,
+        )
+        from experiments.information_flow.hidden_profile.rules import FIVE_AGENT_CONFIG
+
+        episode = run_membership_episode(0)
+        reference = reference_answers(episode.events, FIVE_AGENT_CONFIG)
+        self.assertIn(("agent-e", 0), reference.shown_at_disclosure)
+        self.assertNotIn(("agent-e", 1), reference.shown_at_disclosure)
+        self.assertNotIn(("agent-e", 2), reference.shown_at_disclosure)
+        self.assertNotIn(("agent-f", 0), reference.shown_at_disclosure)
+        self.assertNotIn(("agent-f", 1), reference.shown_at_disclosure)
+        self.assertIn(("agent-f", 2), reference.shown_at_disclosure)
+        self.assertNotIn("agent-e", reference.shown_at_vote)
+        self.assertIn("agent-f", reference.shown_at_vote)
+
 
 if __name__ == "__main__":
     unittest.main()

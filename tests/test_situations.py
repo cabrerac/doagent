@@ -107,16 +107,30 @@ class MembershipTests(unittest.TestCase):
             scores = score_membership(0, folder)
         by_name = {score.name: score for score in scores}
         self.assertEqual(by_name["full_trace:log_kept"].wrong, 0)
-        self.assertEqual(by_name["full_trace:log_kept"].no_answer, 0)
+        self.assertEqual(by_name["full_trace:log_kept"].no_answer, 1)
+        self.assertGreater(by_name["full_trace:log_kept"].correct, 159)
         self.assertEqual(by_name["doagent"].wrong, 0)
-        self.assertEqual(by_name["doagent"].no_answer, 0)
+        self.assertEqual(by_name["doagent"].no_answer, 1)
         self.assertEqual(by_name["full_trace:log_lost"].wrong, 0)
         self.assertGreater(by_name["full_trace:log_lost"].no_answer, 0)
         self.assertGreater(by_name["outputs_only:log_lost"].no_answer, 0)
         self.assertEqual(by_name["log_position:log_lost"].wrong, 0)
-        self.assertEqual(by_name["log_position:log_lost"].no_answer, 0)
-        self.assertGreaterEqual(by_name["log_position:newcomer_full"].correct, 0)
-        self.assertGreaterEqual(by_name["log_position:newcomer_later"].correct, 0)
+        self.assertEqual(by_name["log_position:log_lost"].no_answer, 1)
+        self.assertEqual(by_name["full_trace:newcomer_full"].wrong, 0)
+        self.assertEqual(by_name["full_trace:newcomer_full"].no_answer, 1)
+        self.assertGreater(
+            by_name["full_trace:newcomer_later"].no_answer,
+            by_name["full_trace:newcomer_full"].no_answer,
+        )
+        self.assertEqual(by_name["log_position:newcomer_later"].wrong, 0)
+        self.assertGreater(
+            by_name["log_position:newcomer_later"].no_answer,
+            by_name["log_position:newcomer_full"].no_answer,
+        )
+        self.assertGreater(
+            by_name["doagent:newcomer_later"].no_answer,
+            by_name["doagent:newcomer_full"].no_answer,
+        )
 
     def test_lost_log_hides_the_leaving_send(self) -> None:
         """Return no answer when the leaving agent took the only copy of a send."""
@@ -137,16 +151,12 @@ class MembershipTests(unittest.TestCase):
         self.assertEqual(lost, Answer("unknown"))
 
     def test_newcomer_read_limit_hides_early_rounds(self) -> None:
-        """Hide early log-position reads from a newcomer."""
+        """Hide records written before the join."""
         with tempfile.TemporaryDirectory() as folder:
             capture, _records, _episode = capture_membership_run(0, folder)
             built = build_baselines(capture, b"hidden-profile-receipts")
             cases = membership_records(capture, b"hidden-profile-receipts")
-        later_reads = [
-            read
-            for read in cases["log_position:newcomer_later"].reads
-            if str(read["agent_id"]) == DEFAULT_MEMBERSHIP.newcomer
-        ]
+        later_reads = cases["log_position:newcomer_later"].reads
         self.assertTrue(later_reads)
         self.assertTrue(
             all(
@@ -154,9 +164,22 @@ class MembershipTests(unittest.TestCase):
                 for read in later_reads
             )
         )
+        self.assertGreater(
+            len(built["log_position"].reads),
+            len(cases["log_position:newcomer_later"].reads),
+        )
         self.assertEqual(
             len(built["log_position"].reads),
             len(cases["log_position:newcomer_full"].reads),
+        )
+        later_rows = cases["full_trace:newcomer_later"].agent_logs["agent-a"]
+        self.assertTrue(later_rows)
+        self.assertTrue(
+            all(
+                int(row["round_index"]) >= DEFAULT_MEMBERSHIP.join_after_round
+                for row in later_rows
+                if row.get("kind") == "observation"
+            )
         )
 
     def test_removed_observations_on_each_size(self) -> None:

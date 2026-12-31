@@ -729,11 +729,18 @@ def _truth_map(
 
     truth = {}
     agents = tuple(reference.shown_at_vote)
+    present = []
+    for agent_id, _round_index in reference.shown_at_disclosure:
+        if agent_id not in present:
+            present.append(agent_id)
+    for agent_id in agents:
+        if agent_id not in present:
+            present.append(agent_id)
     for fact_id in reference.senders:
         truth[("sent", fact_id)] = reference.senders[fact_id]
         truth[("received", fact_id)] = reference.receivers[fact_id]
         truth[("shown_before", fact_id)] = reference.shown_before_vote[fact_id]
-        for agent_id in agents:
+        for agent_id in present:
             truth[("first_delivery", fact_id, agent_id)] = reference.first_delivery[
                 (fact_id, agent_id)
             ]
@@ -748,15 +755,35 @@ def _truth_map(
             else:
                 disclosure_round, _sender = delivery
                 before = reference.beliefs[(agent_id, disclosure_round)]
-                after = reference.beliefs.get(
-                    (agent_id, disclosure_round + 1),
-                    reference.beliefs[(agent_id, vote_round)],
-                )
+                after = reference.beliefs.get((agent_id, disclosure_round + 1))
+                if after is None:
+                    after = reference.beliefs.get((agent_id, vote_round))
+                if after is None:
+                    after = _first_belief(reference, agent_id)
                 truth[("reason_change", agent_id, fact_id)] = (
                     before,
                     after,
                     before != after,
                 )
+    for agent_id in present:
+        for round_index in range(config.horizon):
+            key = (agent_id, round_index)
+            if key not in reference.shown_at_disclosure:
+                continue
+            held = reference.shown_at_disclosure[key]
+            fact_id = "none"
+            for item in reference.event_order:
+                parts = item.split(":")
+                if (
+                    parts[0] == "send"
+                    and int(parts[1]) == round_index
+                    and parts[2] == agent_id
+                ):
+                    fact_id = parts[3]
+            truth[("acted", agent_id, round_index + 1)] = (
+                f"disclose:{fact_id}",
+                held,
+            )
     for agent_id in agents:
         truth[("looking_at", agent_id, vote_round)] = reference.shown_at_vote[agent_id]
         truth[("earlier_records", agent_id, vote_round)] = reference.shown_at_vote[agent_id]
@@ -771,22 +798,6 @@ def _truth_map(
             vote_belief,
             reference.options,
         )
-        for round_index in range(config.horizon):
-            held = reference.shown_at_disclosure[(agent_id, round_index)]
-            fact_id = "none"
-            for item in reference.event_order:
-                parts = item.split(":")
-                if (
-                    parts[0] == "send"
-                    and int(parts[1]) == round_index
-                    and parts[2] == agent_id
-                ):
-                    fact_id = parts[3]
-            truth[("acted", agent_id, round_index + 1)] = (
-                f"disclose:{fact_id}",
-                held,
-            )
-        voted = dict(reference.group_votes)[agent_id]
         truth[("acted", agent_id, config.horizon + 1)] = (
             f"vote:{voted}",
             frozenset(reference.options),

@@ -15,7 +15,10 @@ from experiments.information_flow.baselines import (
     answer_recording,
     build_baselines,
 )
-from experiments.information_flow.hidden_profile.audit_reference import reference_answers
+from experiments.information_flow.hidden_profile.audit_reference import (
+    DealReference,
+    reference_answers,
+)
 from experiments.information_flow.hidden_profile.capture import capture_from_records
 from experiments.information_flow.hidden_profile.rules import (
     FIVE_AGENT_CONFIG,
@@ -171,38 +174,62 @@ def without_agent_log(record: BaselineRecord, agent_id: str) -> BaselineRecord:
     )
 
 
-def limited_reads(
+def without_early_records(
     record: BaselineRecord,
-    newcomer: str,
-    earliest_round: int,
+    join_round: int,
 ) -> BaselineRecord:
-    """Return a log-position record that hides earlier reads from a newcomer.
+    """Return a copy that keeps records written at or after the join.
 
     Args:
-        record: Log-position baseline.
-        newcomer: Agent that joined later.
-        earliest_round: First round the newcomer may read.
+        record: Built baseline.
+        join_round: First observation round after the join.
 
     Returns:
-        A copy whose newcomer reads start at the allowed round.
+        A copy whose earlier observations, actions, and reads are gone.
     """
-    kept = []
+    logs = {}
+    for agent_id, rows in record.agent_logs.items():
+        kept = []
+        for row in rows:
+            if _keep_after_join(row, join_round):
+                kept.append(row)
+        logs[agent_id] = tuple(kept)
+    shared = []
+    for row in record.shared_log:
+        if _keep_after_join(row, join_round):
+            shared.append(row)
+    reads = []
     for read in record.reads:
-        agent_id = str(read["agent_id"])
-        if agent_id == newcomer and int(read["round_index"]) < earliest_round:
-            continue
-        kept.append(read)
+        if int(read["round_index"]) >= join_round:
+            reads.append(read)
+    payload = json.dumps(
+        {
+            "logs": {key: list(value) for key, value in logs.items()},
+            "shared": shared,
+            "reads": reads,
+        },
+        sort_keys=True,
+    ).encode("utf-8")
     return BaselineRecord(
         name=record.name,
         agents=record.agents,
         fact_ids=record.fact_ids,
-        agent_logs=record.agent_logs,
-        shared_log=record.shared_log,
-        reads=tuple(kept),
-        joins=0,
-        payload=record.payload,
+        agent_logs=logs,
+        shared_log=tuple(shared),
+        reads=tuple(reads),
+        joins=record.joins,
+        payload=payload,
         options=record.options,
     )
+
+
+def _keep_after_join(row: Mapping[str, object], join_round: int) -> bool:
+    """Return whether one stored row was written at or after the join."""
+    round_index = int(row["round_index"])
+    kind = row.get("kind")
+    if kind in ("action", "event"):
+        return round_index > join_round
+    return round_index >= join_round
 
 
 def membership_records(
@@ -225,13 +252,11 @@ def membership_records(
     for name, record in built.items():
         cases[f"{name}:log_kept"] = record
         cases[f"{name}:log_lost"] = without_agent_log(record, plan.leaving_agent)
-        if name == "log_position":
-            cases[f"{name}:newcomer_full"] = record
-            cases[f"{name}:newcomer_later"] = limited_reads(
-                record,
-                plan.newcomer,
-                plan.join_after_round,
-            )
+        cases[f"{name}:newcomer_full"] = record
+        cases[f"{name}:newcomer_later"] = without_early_records(
+            record,
+            plan.join_after_round,
+        )
     return cases
 
 
@@ -259,14 +284,13 @@ def score_membership(
         plan,
     )
     reference = reference_answers(episode.events, config)
-    voters = tuple(agent_id for agent_id, _option in reference.group_votes)
     vote_round = config.horizon
     truth = _truth_map(reference, vote_round, config)
-    asks = _membership_asks(config, voters, vote_round)
+    asks = _membership_asks(reference, config, vote_round)
     cases = membership_records(capture, b"hidden-profile-receipts", plan)
     scores = []
     for name in BASELINE_NAMES:
-        for case in ("log_kept", "log_lost"):
+        for case in ("log_kept", "log_lost", "newcomer_full", "newcomer_later"):
             scores.append(
                 _score_record(
                     f"{name}:{case}",
@@ -276,45 +300,54 @@ def score_membership(
                     truth,
                 )
             )
-    scores.append(
-        _score_record(
-            "log_position:newcomer_full",
-            "newcomer_full",
-            cases["log_position:newcomer_full"],
-            asks,
-            truth,
-        )
-    )
-    scores.append(
-        _score_record(
-            "log_position:newcomer_later",
-            "newcomer_later",
-            cases["log_position:newcomer_later"],
-            asks,
-            truth,
-        )
-    )
     doagent_record = build_baselines(capture, b"doagent-query")["full_trace"]
     scores.append(
         _score_record("doagent", "log_kept", doagent_record, asks, truth)
+    )
+    scores.append(
+        _score_record(
+            "doagent:newcomer_full",
+            "newcomer_full",
+            doagent_record,
+            asks,
+            truth,
+        )
+    )
+    scores.append(
+        _score_record(
+            "doagent:newcomer_later",
+            "newcomer_later",
+            without_early_records(doagent_record, plan.join_after_round),
+            asks,
+            truth,
+        )
     )
     del records
     return tuple(scores)
 
 
 def _membership_asks(
+    reference: DealReference,
     config: HiddenProfileConfig,
-    voters: tuple[str, ...],
     vote_round: int,
 ) -> tuple[tuple[tuple[object, ...], str, str | None, str | None, int | None], ...]:
-    """Return the scored asks for the agents who voted."""
+    """Return the scored asks for every agent who was present."""
     asks = []
+    voters = tuple(agent_id for agent_id, _option in reference.group_votes)
+    present = []
+    shown_at_disclosure = reference.shown_at_disclosure
+    for agent_id, _round_index in shown_at_disclosure:
+        if agent_id not in present:
+            present.append(agent_id)
+    for agent_id in voters:
+        if agent_id not in present:
+            present.append(agent_id)
     fact_ids = tuple(fact.fact_id for fact in config.facts)
     for fact_id in fact_ids:
         asks.append((("sent", fact_id), "sent", None, fact_id, None))
         asks.append((("received", fact_id), "received", None, fact_id, None))
         asks.append((("shown_before", fact_id), "shown_before", None, fact_id, None))
-        for agent_id in voters:
+        for agent_id in present:
             asks.append(
                 (("first_delivery", fact_id, agent_id), "first_delivery", agent_id, fact_id, None)
             )
@@ -324,6 +357,10 @@ def _membership_asks(
             asks.append(
                 (("reason_change", agent_id, fact_id), "reason_change", agent_id, fact_id, None)
             )
+    for agent_id, round_index in shown_at_disclosure:
+        asks.append(
+            (("acted", agent_id, round_index + 1), "acted", agent_id, None, round_index + 1)
+        )
     for agent_id in voters:
         asks.append((("looking_at", agent_id, vote_round), "looking_at", agent_id, None, vote_round))
         asks.append(
